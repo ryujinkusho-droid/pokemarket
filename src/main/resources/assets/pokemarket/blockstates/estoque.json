@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "pokemarket:block/estoque"
+    },
+    "facing=east": {
+      "model": "pokemarket:block/estoque",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "pokemarket:block/estoque",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "pokemarket:block/estoque",
+      "y": 270
+    }
+  }
+}

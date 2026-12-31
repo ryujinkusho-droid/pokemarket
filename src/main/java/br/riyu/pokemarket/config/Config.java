@@ -1,0 +1,33 @@
+package br.riyu.pokemarket.config;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/** Fica em serverconfig/pokemarket-server.toml, dentro da pasta do mundo. */
+public final class Config {
+    private static final ModConfigSpec.Builder B = new ModConfigSpec.Builder();
+
+    private static final ModConfigSpec.LongValue SALDO_INICIAL = B
+            .comment("PokeCoins que cada jogador recebe na primeira vez que entra")
+            .defineInRange("saldoInicial", Regras.PADRAO.saldoInicial(), 0L, 1_000_000_000L);
+    private static final ModConfigSpec.IntValue TAXA = B
+            .comment("Porcentagem descontada do vendedor em cada venda")
+            .defineInRange("taxaVendaPorcento", Regras.PADRAO.taxaPorcento(), 0, 100);
+    private static final ModConfigSpec.IntValue MAX_ANUNCIOS = B
+            .comment("Maximo de anuncios ativos por jogador")
+            .defineInRange("maxAnunciosPorJogador", Regras.PADRAO.maxAnuncios(), 1, 500);
+    private static final ModConfigSpec.IntValue MAX_HISTORICO = B
+            .comment("Quantas movimentacoes guardar por jogador")
+            .defineInRange("maxHistoricoPorJogador", Regras.PADRAO.maxHistorico(), 10, 1000);
+    private static final ModConfigSpec.LongValue PRECO_MAXIMO = B
+            .comment("Maior preco por unidade")
+            .defineInRange("precoMaximo", Regras.PADRAO.precoMaximo(), 1L, 1_000_000_000L);
+
+    public static final ModConfigSpec SPEC = B.build();
+
+    private Config() {}
+
+    public static Regras regras() {
+        return new Regras(SALDO_INICIAL.get(), TAXA.get(), MAX_ANUNCIOS.get(), MAX_HISTORICO.get(),
+                PRECO_MAXIMO.get());
+    }
+}

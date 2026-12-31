@@ -1,0 +1,216 @@
+{
+  "parent": "block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "pokemarket:block/lado",
+    "lado": "pokemarket:block/lado",
+    "vidro": "pokemarket:block/vidro",
+    "tampo": "pokemarket:block/tampo"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        5,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            11,
+            16,
+            16
+          ],
+          "texture": "#lado"
+        },
+        "south": {
+          "uv": [
+            0,
+            11,
+            16,
+            16
+          ],
+          "texture": "#lado"
+        },
+        "west": {
+          "uv": [
+            0,
+            11,
+            16,
+            16
+          ],
+          "texture": "#lado"
+        },
+        "east": {
+          "uv": [
+            0,
+            11,
+            16,
+            16
+          ],
+          "texture": "#lado"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#lado"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "texture": "#lado"
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        5,
+        1
+      ],
+      "to": [
+        15,
+        16,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            0,
+            15,
+            11
+          ],
+          "texture": "#vidro"
+        },
+        "south": {
+          "uv": [
+            1,
+            0,
+            15,
+            11
+          ],
+          "texture": "#vidro"
+        },
+        "west": {
+          "uv": [
+            1,
+            0,
+            15,
+            11
+          ],
+          "texture": "#vidro"
+        },
+        "east": {
+          "uv": [
+            1,
+            0,
+            15,
+            11
+          ],
+          "texture": "#vidro"
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#vidro"
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#vidro"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        5,
+        5
+      ],
+      "to": [
+        11,
+        7,
+        11
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5,
+            9,
+            11,
+            11
+          ],
+          "texture": "#tampo"
+        },
+        "south": {
+          "uv": [
+            5,
+            9,
+            11,
+            11
+          ],
+          "texture": "#tampo"
+        },
+        "west": {
+          "uv": [
+            5,
+            9,
+            11,
+            11
+          ],
+          "texture": "#tampo"
+        },
+        "east": {
+          "uv": [
+            5,
+            9,
+            11,
+            11
+          ],
+          "texture": "#tampo"
+        },
+        "up": {
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ],
+          "texture": "#tampo"
+        },
+        "down": {
+          "uv": [
+            5,
+            5,
+            11,
+            11
+          ],
+          "texture": "#tampo"
+        }
+      }
+    }
+  ]
+}

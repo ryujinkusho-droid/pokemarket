@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "pokemarket:block/quadro_leiloes"
+    },
+    "facing=east": {
+      "model": "pokemarket:block/quadro_leiloes",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "pokemarket:block/quadro_leiloes",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "pokemarket:block/quadro_leiloes",
+      "y": 270
+    }
+  }
+}

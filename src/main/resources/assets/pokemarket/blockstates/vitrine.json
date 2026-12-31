@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "pokemarket:block/vitrine"
+    },
+    "facing=east": {
+      "model": "pokemarket:block/vitrine",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "pokemarket:block/vitrine",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "pokemarket:block/vitrine",
+      "y": 270
+    }
+  }
+}

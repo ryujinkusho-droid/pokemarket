@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "pokemarket:block/caixa_entregas"
+    },
+    "facing=east": {
+      "model": "pokemarket:block/caixa_entregas",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "pokemarket:block/caixa_entregas",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "pokemarket:block/caixa_entregas",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "pokemarket:block/livro_caixa"
+    },
+    "facing=east": {
+      "model": "pokemarket:block/livro_caixa",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "pokemarket:block/livro_caixa",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "pokemarket:block/livro_caixa",
+      "y": 270
+    }
+  }
+}

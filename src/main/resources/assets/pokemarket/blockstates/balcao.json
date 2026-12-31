@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "pokemarket:block/balcao"
+    },
+    "facing=east": {
+      "model": "pokemarket:block/balcao",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "pokemarket:block/balcao",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "pokemarket:block/balcao",
+      "y": 270
+    }
+  }
+}
