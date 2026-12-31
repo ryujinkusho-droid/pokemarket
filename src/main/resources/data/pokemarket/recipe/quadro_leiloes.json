@@ -2,19 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "PPP",
-    "AGA",
-    "P P"
+    "DDD",
+    "AFA",
+    "D D"
   ],
   "key": {
+    "D": {
+      "item": "minecraft:dark_oak_planks"
+    },
     "A": {
       "item": "minecraft:paper"
     },
-    "G": {
-      "item": "minecraft:gold_ingot"
-    },
-    "P": {
-      "tag": "minecraft:planks"
+    "F": {
+      "item": "minecraft:iron_nugget"
     }
   },
   "result": {

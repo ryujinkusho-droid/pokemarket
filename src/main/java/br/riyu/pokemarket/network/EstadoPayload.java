@@ -14,8 +14,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.item.ItemStack;
 
-/** O que a tela precisa para se desenhar. "abrir" manda abrir a tela; sem ele, so atualiza a que ja esta aberta. */
-public record EstadoPayload(boolean abrir, Aba aba, long saldo, int taxa, List<Linha> catalogo, int pagina,
+/** O que a tela precisa para se desenhar. "loja" e o nome do vendedor filtrado, ou vazio. "abrir" manda abrir a tela; sem ele, so atualiza a que ja esta aberta. */
+public record EstadoPayload(boolean abrir, Aba aba, String loja, long saldo, int taxa, List<Linha> catalogo, int pagina,
                             int paginas, List<Linha> meus, List<LinhaEstoque> estoque, List<Registro> historico,
                             MercadoData.Totais totais, int entregas, Resultado resultado)
         implements CustomPacketPayload {
@@ -55,6 +55,7 @@ public record EstadoPayload(boolean abrir, Aba aba, long saldo, int taxa, List<L
     private void escrever(RegistryFriendlyByteBuf b) {
         b.writeBoolean(abrir);
         b.writeEnum(aba);
+        b.writeUtf(loja);
         b.writeLong(saldo);
         b.writeVarInt(taxa);
         lista(b, catalogo, l -> l.escrever(b));
@@ -72,7 +73,7 @@ public record EstadoPayload(boolean abrir, Aba aba, long saldo, int taxa, List<L
     }
 
     private static EstadoPayload ler(RegistryFriendlyByteBuf b) {
-        return new EstadoPayload(b.readBoolean(), b.readEnum(Aba.class), b.readLong(), b.readVarInt(),
+        return new EstadoPayload(b.readBoolean(), b.readEnum(Aba.class), b.readUtf(), b.readLong(), b.readVarInt(),
                 lista(b, Linha::ler), b.readVarInt(), b.readVarInt(), lista(b, Linha::ler),
                 lista(b, LinhaEstoque::ler), lista(b, Registro::ler),
                 new MercadoData.Totais(b.readLong(), b.readLong(), b.readLong()), b.readVarInt(),

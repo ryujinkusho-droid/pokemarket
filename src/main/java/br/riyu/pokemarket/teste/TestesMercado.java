@@ -9,12 +9,18 @@ import br.riyu.pokemarket.itemmarket.MercadoItens;
 import br.riyu.pokemarket.registry.Registros;
 import br.riyu.pokemarket.storage.Armazem;
 import br.riyu.pokemarket.transactions.Resultado;
+import br.riyu.pokemarket.shops.Comerciante;
+import br.riyu.pokemarket.shops.Contratacao;
+import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -116,8 +122,8 @@ public class TestesMercado {
     public static void nadaSomeNemDuplica(GameTestHelper t) {
         MercadoData d = novo();
         Random r = new Random(42);
-                d.carteiras().definir(ANA, 1_000_000);
-                d.carteiras().definir(BETO, 1_000_000);
+        d.carteiras().definir(ANA, 1_000_000);
+        d.carteiras().definir(BETO, 1_000_000);
         ItemStack pao = new ItemStack(Items.BREAD);
         for (int i = 0; i < 54; i++) d.estoque(ANA).setItem(i, new ItemStack(Items.BREAD, 64));
         int paes = 54 * 64;
@@ -154,11 +160,57 @@ public class TestesMercado {
     @GameTest(template = "vazio")
     public static void blocosExistemNoMundo(GameTestHelper t) {
         BlockPos p = new BlockPos(1, 1, 1);
-        for (var b : List.of(Registros.BALCAO, Registros.ESTOQUE, Registros.CAIXA_ENTREGAS, Registros.LIVRO_CAIXA,
-                Registros.VITRINE, Registros.QUADRO_LEILOES)) {
+        for (var b : List.of(Registros.BALCAO, Registros.CAIXA_ENTREGAS, Registros.VITRINE, Registros.QUADRO_LEILOES,
+                Registros.PLACA)) {
             t.setBlock(p, b.get());
             t.assertBlockPresent(b.get(), p);
         }
+        for (String antigo : new String[] {"livro_caixa", "estoque"}) {
+            t.assertTrue(BuiltInRegistries.BLOCK.get(PokeMarket.id(antigo)) == Registros.BALCAO.get(),
+                    antigo + " da 1.0.0 precisa virar balcao");
+        }
+        t.succeed();
+    }
+
+    /** Um contrato por balcao, comerciante atras dele, e contrato de volta quando o balcao some. */
+    @GameTest(template = "vazio")
+    public static void comercianteTrabalhaNoBalcao(GameTestHelper t) {
+        BlockPos p = new BlockPos(1, 1, 1);
+        BlockState balcao = Registros.BALCAO.get().defaultBlockState();
+        t.setBlock(p, balcao);
+        BlockPos real = t.absolutePos(p);
+        String erro = Contratacao.contratar(t.getLevel(), real, balcao, ANA);
+        t.assertTrue(erro == null, "contratar: " + erro);
+        Comerciante c = Contratacao.atendente(t.getLevel(), real);
+        t.assertTrue(c != null && c.blockPosition().equals(real.south()), "precisa ficar atras do balcao");
+        t.assertTrue("ja_tem_comerciante".equals(Contratacao.contratar(t.getLevel(), real, balcao, ANA)), "dois no mesmo");
+        t.runAfterDelay(25, () -> {
+            t.assertTrue(c.isAlive() && c.blockPosition().equals(real.south()), "saiu do posto");
+            t.setBlock(p, Blocks.AIR);
+        });
+        t.runAfterDelay(60, () -> {
+            t.assertTrue(c.isRemoved(), "deveria ir embora sem o balcao");
+            t.assertItemEntityPresent(Registros.CONTRATO.get(), new BlockPos(1, 1, 2), 2);
+            t.succeed();
+        });
+    }
+
+    @GameTest(template = "vazio")
+    public static void vitrineMostraSoODono(GameTestHelper t) {
+        MercadoData d = novo();
+        AnuncioItem a = anunciar(t, d, new ItemStack(Items.BREAD, 10), 10, 20);
+        d.estoque(BETO).setItem(0, new ItemStack(Items.APPLE, 5));
+        t.assertTrue(MercadoItens.anunciar(d, R, BETO, 0, "minecraft:apple", 5, 3).ok(), "anuncio do Beto");
+        BlockPos p = new BlockPos(1, 1, 1);
+        t.setBlock(p, Registros.VITRINE.get());
+        MostruarioBlockEntity vitrine = t.getBlockEntity(p);
+        vitrine.definirDono(ANA, "Ana");
+        vitrine.atualizar(d);
+        t.assertTrue(vitrine.expostos().size() == 1 && vitrine.expostos().get(0).anuncio().equals(a.id()), "vitrine");
+        t.setBlock(p, Registros.QUADRO_LEILOES.get());
+        MostruarioBlockEntity quadro = t.getBlockEntity(p);
+        quadro.atualizar(d);
+        t.assertTrue(quadro.expostos().size() == 2, "o quadro mostra os anuncios de todos");
         t.succeed();
     }
 }

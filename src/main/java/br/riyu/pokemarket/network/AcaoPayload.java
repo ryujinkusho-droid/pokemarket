@@ -18,7 +18,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  */
 public record AcaoPayload(UUID requisicao, Tipo tipo, UUID alvo, int numero, int slot, long valor, String texto,
                           Aba aba, Filtro filtro) implements CustomPacketPayload {
-    public enum Tipo { CONSULTAR, COMPRAR, ANUNCIAR, CANCELAR, TRANSFERIR }
+    public enum Tipo { CONSULTAR, COMPRAR, ANUNCIAR, CANCELAR, TRANSFERIR, ABRIR_ESTOQUE }
 
     public static final UUID SEM_ALVO = new UUID(0, 0);
     public static final Type<AcaoPayload> TYPE = new Type<>(PokeMarket.id("acao"));

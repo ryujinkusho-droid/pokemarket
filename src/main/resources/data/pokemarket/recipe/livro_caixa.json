@@ -1,24 +1,18 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "pattern": [
-    " B ",
-    "PGP",
-    " P "
-  ],
-  "key": {
-    "B": {
-      "item": "minecraft:writable_book"
-    },
-    "G": {
-      "item": "minecraft:gold_ingot"
-    },
-    "P": {
-      "tag": "minecraft:planks"
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:false"
     }
-  },
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:barrier"
+    }
+  ],
   "result": {
-    "id": "pokemarket:livro_caixa",
+    "id": "minecraft:barrier",
     "count": 1
   }
 }

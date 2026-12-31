@@ -2,19 +2,25 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "QQQ",
-    "PGP",
-    "PPP"
+    "GBG",
+    "DLD",
+    "SSS"
   ],
   "key": {
-    "Q": {
-      "item": "minecraft:quartz_block"
-    },
     "G": {
-      "item": "minecraft:gold_ingot"
+      "item": "minecraft:gold_nugget"
     },
-    "P": {
-      "tag": "minecraft:planks"
+    "B": {
+      "item": "minecraft:writable_book"
+    },
+    "D": {
+      "item": "minecraft:dark_oak_planks"
+    },
+    "L": {
+      "item": "minecraft:barrel"
+    },
+    "S": {
+      "item": "minecraft:stone_bricks"
     }
   },
   "result": {

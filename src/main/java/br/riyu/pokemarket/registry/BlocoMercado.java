@@ -1,22 +1,32 @@
 package br.riyu.pokemarket.registry;
 
 import br.riyu.pokemarket.network.Sessoes;
+import br.riyu.pokemarket.shops.Contratacao;
+import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
 
 /** Todos os blocos do mercado: viram para o jogador e abrem algo no servidor quando clicados. */
-public class BlocoMercado extends HorizontalDirectionalBlock {
+public class BlocoMercado extends HorizontalDirectionalBlock implements EntityBlock {
     public final Funcao funcao;
 
     public BlocoMercado(Properties props, Funcao funcao) {
@@ -38,6 +48,40 @@ public class BlocoMercado extends HorizontalDirectionalBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
         return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState estado) {
+        return funcao.mostruario() ? new MostruarioBlockEntity(pos, estado) : null;
+    }
+
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level mundo, BlockState estado,
+                                                                  BlockEntityType<T> tipo) {
+        if (mundo.isClientSide || !funcao.mostruario()) return null;
+        return (m, p, e, be) -> {
+            if (be instanceof MostruarioBlockEntity mostruario) mostruario.tick();
+        };
+    }
+
+    @Override
+    public void setPlacedBy(Level mundo, BlockPos pos, BlockState estado, LivingEntity quem, ItemStack item) {
+        super.setPlacedBy(mundo, pos, estado, quem, item);
+        // A vitrine expoe os produtos de quem a colocou; o quadro mostra os de todos.
+        if (!mundo.isClientSide && funcao == Funcao.VITRINE && quem instanceof Player jogador
+                && mundo.getBlockEntity(pos) instanceof MostruarioBlockEntity mostruario) {
+            mostruario.definirDono(jogador.getUUID(), jogador.getGameProfile().getName());
+        }
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack item, BlockState estado, Level mundo, BlockPos pos,
+                                              Player jogador, InteractionHand mao, BlockHitResult hit) {
+        if (funcao != Funcao.BALCAO || !item.is(Registros.CONTRATO.get())) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (jogador instanceof ServerPlayer sp) Contratacao.usarContrato(sp, pos, estado, item);
+        return ItemInteractionResult.sidedSuccess(mundo.isClientSide);
     }
 
     @Override

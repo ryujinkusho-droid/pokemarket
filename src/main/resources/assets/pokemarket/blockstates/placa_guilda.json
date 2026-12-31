@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "emblema=guilda,facing=north": {
+      "model": "pokemarket:block/placa_guilda"
+    },
+    "emblema=guilda,facing=east": {
+      "model": "pokemarket:block/placa_guilda",
+      "y": 90
+    },
+    "emblema=guilda,facing=south": {
+      "model": "pokemarket:block/placa_guilda",
+      "y": 180
+    },
+    "emblema=guilda,facing=west": {
+      "model": "pokemarket:block/placa_guilda",
+      "y": 270
+    },
+    "emblema=moedas,facing=north": {
+      "model": "pokemarket:block/placa_moedas"
+    },
+    "emblema=moedas,facing=east": {
+      "model": "pokemarket:block/placa_moedas",
+      "y": 90
+    },
+    "emblema=moedas,facing=south": {
+      "model": "pokemarket:block/placa_moedas",
+      "y": 180
+    },
+    "emblema=moedas,facing=west": {
+      "model": "pokemarket:block/placa_moedas",
+      "y": 270
+    },
+    "emblema=martelo,facing=north": {
+      "model": "pokemarket:block/placa_martelo"
+    },
+    "emblema=martelo,facing=east": {
+      "model": "pokemarket:block/placa_martelo",
+      "y": 90
+    },
+    "emblema=martelo,facing=south": {
+      "model": "pokemarket:block/placa_martelo",
+      "y": 180
+    },
+    "emblema=martelo,facing=west": {
+      "model": "pokemarket:block/placa_martelo",
+      "y": 270
+    },
+    "emblema=criatura,facing=north": {
+      "model": "pokemarket:block/placa_criatura"
+    },
+    "emblema=criatura,facing=east": {
+      "model": "pokemarket:block/placa_criatura",
+      "y": 90
+    },
+    "emblema=criatura,facing=south": {
+      "model": "pokemarket:block/placa_criatura",
+      "y": 180
+    },
+    "emblema=criatura,facing=west": {
+      "model": "pokemarket:block/placa_criatura",
+      "y": 270
+    }
+  }
+}

@@ -37,6 +37,8 @@ public class TelaMercado extends Screen {
     private int x, y, w, h, topo, base;
 
     private String busca = "";
+    /** Vendedor da vitrine clicada; vazio mostra todos. */
+    private String loja;
     private Categoria categoria = Categoria.TODOS;
     private Ordem ordem = Ordem.RECENTES;
     private int pagina;
@@ -56,6 +58,7 @@ public class TelaMercado extends Screen {
         super(Component.translatable("pokemarket.titulo"));
         this.estado = estado;
         this.aba = estado.aba();
+        this.loja = estado.loja();
     }
 
     void atualizar(EstadoPayload novo) {
@@ -64,6 +67,7 @@ public class TelaMercado extends Screen {
         estado = novo;
         aba = novo.aba();
         pagina = novo.pagina();
+        if (novo.abrir()) loja = novo.loja();
         requisicao = UUID.randomUUID();
         if (novo.resultado().ok() && !novo.resultado().chave().isEmpty()) {
             comprando = null;
@@ -136,6 +140,13 @@ public class TelaMercado extends Screen {
             pagina = 0;
             consultar();
         }));
+        if (!loja.isEmpty()) {
+            addRenderableWidget(new Botao(x + 6, base - 15, 90, 14, texto("botao.ver_todos"), false, b -> {
+                loja = "";
+                pagina = 0;
+                consultar();
+            }));
+        }
         List<Linha> linhas = estado.catalogo();
         for (int i = 0; i < linhas.size() && i < porPagina(); i++) {
             Linha l = linhas.get(i);
@@ -178,6 +189,8 @@ public class TelaMercado extends Screen {
                         ler(preco), MercadoItens.idDe(vendendo.item())));
         anunciar.active = vendendo != null;
         addRenderableWidget(anunciar);
+        addRenderableWidget(new Botao(x + w - 110, base - 59, 104, 16, texto("botao.estoque"), false, b ->
+                pedir(AcaoPayload.Tipo.ABRIR_ESTOQUE, AcaoPayload.SEM_ALVO, 0, 0, 0, "")));
     }
 
     private void montarAnuncios() {
@@ -249,7 +262,7 @@ public class TelaMercado extends Screen {
     /** O id so muda quando a resposta chega: apertar o botao varias vezes conta como um pedido. */
     private void pedir(AcaoPayload.Tipo tipo, UUID alvo, int numero, int slot, long valorPedido, String texto) {
         PacketDistributor.sendToServer(new AcaoPayload(requisicao, tipo, alvo, numero, slot, valorPedido, texto, aba,
-                new Filtro(busca, itensComNome(busca), categoria, ordem, pagina, porPagina())));
+                new Filtro(busca, itensComNome(busca), loja, categoria, ordem, pagina, porPagina())));
     }
 
     private static List<Integer> itensComNome(String busca) {
@@ -297,7 +310,12 @@ public class TelaMercado extends Screen {
         g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Cores.BORDA);
         g.fill(x, y, x + w, y + h, Cores.FUNDO);
         g.fill(x, y, x + w, y + 19, Cores.TOPO);
-        g.drawString(font, title, x + 7, y + 6, Cores.BRANCO);
+        for (int cx : new int[] {x + 2, x + w - 4}) {
+            for (int cy : new int[] {y + 2, y + h - 4}) g.fill(cx, cy, cx + 2, cy + 2, Cores.FERRO);
+        }
+        g.fill(x, y + 19, x + w, y + 20, Cores.BORDA);
+        Component nomeTela = aba == Aba.MERCADO && !loja.isEmpty() ? texto("loja_de", loja) : title;
+        g.drawString(font, nomeTela, x + 7, y + 6, Cores.BRANCO);
         Component saldo = texto("saldo", dinheiro(estado.saldo()));
         g.drawString(font, saldo, x + w - 7 - font.width(saldo), y + 6, Cores.OURO);
         if (aba == Aba.MERCADO && comprando == null) {
@@ -364,14 +382,14 @@ public class TelaMercado extends Screen {
             LinhaEstoque l = estado.estoque().get(i);
             int cx = x + 8 + i % colunas() * 20;
             int cy = topo + i / colunas() * 20;
-            if (cy + 18 > base - 58) break;
+            if (cy + 18 > base - 62) break;
             boolean marcado = vendendo != null && vendendo.slot() == l.slot();
-            g.fill(cx, cy, cx + 18, cy + 18, marcado ? Cores.AZUL : Cores.LINHA);
+            g.fill(cx, cy, cx + 18, cy + 18, marcado ? Cores.SELECIONADO : Cores.LINHA);
             g.renderItem(l.item(), cx + 1, cy + 1);
             g.renderItemDecorations(font, l.item(), cx + 1, cy + 1, l.total() > 1 ? curto(l.total()) : null);
         }
         int cy = base - 40;
-        g.drawString(font, vendendo == null ? texto("escolha_item") : cortar(vendendo.item().getHoverName(), w - 16),
+        g.drawString(font, vendendo == null ? texto("escolha_item") : cortar(vendendo.item().getHoverName(), w - 130),
                 x + 8, cy - 13, vendendo == null ? Cores.SUAVE : Cores.BRANCO);
         g.drawString(font, texto("campo.quantidade"), x + 8, cy + 4, Cores.BRANCO);
         g.drawString(font, texto("campo.preco"), x + 138, cy + 4, Cores.BRANCO);
@@ -456,7 +474,7 @@ public class TelaMercado extends Screen {
         for (int i = 0; i < estado.estoque().size(); i++) {
             int cx = x + 8 + i % colunas() * 20;
             int cy = topo + i / colunas() * 20;
-            if (cy + 18 > base - 58) break;
+            if (cy + 18 > base - 62) break;
             if (dentro(mx, my, cx, cy, 18, 18)) return i;
         }
         return -1;

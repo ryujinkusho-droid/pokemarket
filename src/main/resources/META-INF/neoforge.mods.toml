@@ -4,9 +4,11 @@ license = "MIT"
 
 [[mods]]
 modId = "pokemarket"
-version = "1.0.0"
+version = "1.0.1"
 displayName = "PokéMarket"
 authors = "Riyu"
+logoFile = "pokemarket_logo.png"
+logoBlur = false
 description = '''Mercado físico de itens com moeda própria (PokéCoin), estoque, entregas e livro-caixa.'''
 
 [[dependencies.pokemarket]]

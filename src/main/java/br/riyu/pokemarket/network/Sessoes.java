@@ -8,6 +8,7 @@ import br.riyu.pokemarket.itemmarket.AnuncioItem;
 import br.riyu.pokemarket.itemmarket.MercadoItens;
 import br.riyu.pokemarket.registry.BlocoMercado;
 import br.riyu.pokemarket.registry.Funcao;
+import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import br.riyu.pokemarket.storage.Armazem;
 import br.riyu.pokemarket.storage.Entregas;
 import br.riyu.pokemarket.transactions.Requisicoes;
@@ -29,6 +30,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Liga o jogador ao bloco em que ele clicou. Longe do bloco, nenhum pedido e aceito. */
@@ -49,27 +51,38 @@ public final class Sessoes {
         MercadoData dados = MercadoData.de(jogador.server);
         dados.conhecer(jogador.getUUID(), jogador.getGameProfile().getName(), Config.regras());
         switch (bloco.funcao) {
-            case BALCAO -> abrirTela(jogador, pos, Aba.MERCADO);
-            case LIVRO_CAIXA -> abrirTela(jogador, pos, Aba.LIVRO);
-            case ESTOQUE -> abrirEstoque(jogador, pos, bloco, dados);
+            case BALCAO -> abrirTela(jogador, pos, "");
+            case VITRINE -> abrirTela(jogador, pos,
+                    jogador.level().getBlockEntity(pos) instanceof MostruarioBlockEntity m ? m.nomeDono() : "");
+            case QUADRO_LEILOES -> {
+                jogador.sendSystemMessage(Component.translatable("pokemarket.msg.leiloes_em_breve"));
+                abrirTela(jogador, pos, "");
+            }
             case CAIXA_ENTREGAS -> {
                 int n = Entregas.retirar(dados, jogador);
                 int restam = dados.entregas(jogador.getUUID()).stream().mapToInt(ItemStack::getCount).sum();
                 String chave = n == 0 && restam == 0 ? "caixa_vazia" : restam > 0 ? "caixa_restam" : "caixa_retirou";
                 jogador.displayClientMessage(Component.translatable("pokemarket.msg." + chave, n, restam), false);
             }
-            case VITRINE -> jogador.displayClientMessage(Component.translatable("pokemarket.msg.versao_1_1"), true);
-            case QUADRO_LEILOES ->
-                    jogador.displayClientMessage(Component.translatable("pokemarket.msg.versao_1_3"), true);
         }
     }
 
-    private static void abrirTela(ServerPlayer jogador, BlockPos pos, Aba aba) {
-        ABERTAS.put(jogador.getUUID(), new Sessao(jogador.level().dimension(), pos.immutable()));
-        enviar(jogador, true, aba, Filtro.INICIAL, Resultado.NADA);
+    /** O comerciante abre exatamente a mesma tela do balcao em que ele trabalha. */
+    public static void atender(ServerPlayer jogador, BlockPos balcao) {
+        if (jogador.level().getBlockState(balcao).getBlock() instanceof BlocoMercado b && b.funcao == Funcao.BALCAO) {
+            usarBloco(jogador, balcao, b);
+        }
     }
 
-    private static void abrirEstoque(ServerPlayer jogador, BlockPos pos, BlocoMercado bloco, MercadoData dados) {
+    private static void abrirTela(ServerPlayer jogador, BlockPos pos, String loja) {
+        ABERTAS.put(jogador.getUUID(), new Sessao(jogador.level().dimension(), pos.immutable()));
+        enviar(jogador, true, Aba.MERCADO, Filtro.INICIAL.daLoja(loja), Resultado.NADA);
+    }
+
+    /** O estoque abre pelo balcao. A Sessao ja garantiu que o jogador esta perto dele. */
+    private static void abrirEstoque(ServerPlayer jogador, MercadoData dados) {
+        BlockPos pos = ABERTAS.get(jogador.getUUID()).pos();
+        Block bloco = jogador.level().getBlockState(pos).getBlock();
         SimpleContainer estoque = dados.estoque(jogador.getUUID());
         ContainerLevelAccess acesso = ContainerLevelAccess.create(jogador.level(), pos);
         jogador.openMenu(new SimpleMenuProvider((id, inv, p) ->
@@ -88,7 +101,7 @@ public final class Sessoes {
         if (jogador.containerMenu != jogador.inventoryMenu) return false;
         return jogador.level().dimension().equals(s.dimensao()) && jogador.canInteractWithBlock(s.pos(), 4.0)
                 && jogador.level().getBlockState(s.pos()).getBlock() instanceof BlocoMercado b
-                && (b.funcao == Funcao.BALCAO || b.funcao == Funcao.LIVRO_CAIXA);
+                && b.funcao.abreMercado();
     }
 
     static void tratar(ServerPlayer jogador, AcaoPayload p) {
@@ -100,6 +113,10 @@ public final class Sessoes {
         Regras regras = Config.regras();
         UUID eu = jogador.getUUID();
         Resultado r = Resultado.NADA;
+        if (p.tipo() == AcaoPayload.Tipo.ABRIR_ESTOQUE) {
+            abrirEstoque(jogador, dados);
+            return;
+        }
         if (p.tipo() != AcaoPayload.Tipo.CONSULTAR) {
             // Clique repetido: o primeiro ja foi atendido e a resposta dele esta a caminho.
             if (!REQUISICOES.primeiraVez(eu, p.requisicao())) return;
@@ -108,7 +125,7 @@ public final class Sessoes {
                 case ANUNCIAR -> MercadoItens.anunciar(dados, regras, eu, p.slot(), p.texto(), p.numero(), p.valor());
                 case CANCELAR -> MercadoItens.cancelar(dados, eu, p.alvo());
                 case TRANSFERIR -> transferir(jogador, dados, regras, p);
-                case CONSULTAR -> Resultado.NADA;
+                case CONSULTAR, ABRIR_ESTOQUE -> Resultado.NADA;
             };
         }
         enviar(jogador, false, p.aba(), p.filtro(), r);
@@ -141,14 +158,15 @@ public final class Sessoes {
     private static void enviar(ServerPlayer jogador, boolean abrir, Aba aba, Filtro f, Resultado r) {
         MercadoData dados = MercadoData.de(jogador.server);
         UUID eu = jogador.getUUID();
-        List<AnuncioItem> achados = dados.anuncios().stream().filter(f::aceita).sorted(f.ordem().comparador).toList();
+        List<AnuncioItem> achados = dados.anuncios().stream()
+                .filter(a -> f.aceita(a, dados.nome(a.vendedor()))).sorted(f.ordem().comparador).toList();
         int paginas = Math.max(1, (achados.size() + f.porPagina() - 1) / f.porPagina());
         int pagina = Math.min(f.pagina(), paginas - 1);
         List<EstadoPayload.Linha> catalogo = achados.stream().skip((long) pagina * f.porPagina())
                 .limit(f.porPagina()).map(a -> linha(dados, a, eu)).toList();
         List<EstadoPayload.Linha> meus = aba != Aba.ANUNCIOS ? List.of() : dados.anuncios().stream()
                 .filter(a -> a.vendedor().equals(eu)).map(a -> linha(dados, a, eu)).toList();
-        PacketDistributor.sendToPlayer(jogador, new EstadoPayload(abrir, aba, dados.carteiras().saldo(eu),
+        PacketDistributor.sendToPlayer(jogador, new EstadoPayload(abrir, aba, f.vendedor(), dados.carteiras().saldo(eu),
                 Config.regras().taxaPorcento(), catalogo, pagina, paginas, meus,
                 aba == Aba.VENDER ? estoque(dados.estoque(eu)) : List.of(),
                 aba == Aba.LIVRO ? dados.historico(eu) : List.of(), dados.totais(eu),

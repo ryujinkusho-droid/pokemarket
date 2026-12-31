@@ -2,22 +2,22 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "PHP",
-    "PCP",
-    "PLP"
+    "DFD",
+    "DCD",
+    "DGD"
   ],
   "key": {
-    "H": {
-      "item": "minecraft:hopper"
+    "D": {
+      "item": "minecraft:dark_oak_planks"
+    },
+    "F": {
+      "item": "minecraft:iron_ingot"
     },
     "C": {
       "item": "minecraft:chest"
     },
-    "L": {
-      "item": "minecraft:lapis_lazuli"
-    },
-    "P": {
-      "tag": "minecraft:planks"
+    "G": {
+      "item": "minecraft:gold_nugget"
     }
   },
   "result": {

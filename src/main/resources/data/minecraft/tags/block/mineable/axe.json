@@ -1,10 +1,9 @@
 {
   "values": [
     "pokemarket:balcao",
-    "pokemarket:estoque",
     "pokemarket:caixa_entregas",
-    "pokemarket:livro_caixa",
     "pokemarket:vitrine",
-    "pokemarket:quadro_leiloes"
+    "pokemarket:quadro_leiloes",
+    "pokemarket:placa_guilda"
   ]
 }

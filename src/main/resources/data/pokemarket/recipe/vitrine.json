@@ -2,19 +2,25 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "VVV",
-    "VGV",
-    "PPP"
+    "PPP",
+    "VLV",
+    "DSD"
   ],
   "key": {
+    "P": {
+      "item": "minecraft:spruce_planks"
+    },
     "V": {
       "item": "minecraft:glass"
     },
-    "G": {
-      "item": "minecraft:gold_ingot"
+    "L": {
+      "item": "minecraft:lantern"
     },
-    "P": {
-      "tag": "minecraft:planks"
+    "D": {
+      "item": "minecraft:dark_oak_planks"
+    },
+    "S": {
+      "item": "minecraft:stone_bricks"
     }
   },
   "result": {
