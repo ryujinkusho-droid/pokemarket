@@ -116,6 +116,8 @@ public class TestesMercado {
     public static void nadaSomeNemDuplica(GameTestHelper t) {
         MercadoData d = novo();
         Random r = new Random(42);
+                d.carteiras().definir(ANA, 1_000_000);
+                d.carteiras().definir(BETO, 1_000_000);
         ItemStack pao = new ItemStack(Items.BREAD);
         for (int i = 0; i < 54; i++) d.estoque(ANA).setItem(i, new ItemStack(Items.BREAD, 64));
         int paes = 54 * 64;
@@ -143,7 +145,7 @@ public class TestesMercado {
             }
             for (AnuncioItem x : d.anuncios()) agora += x.quantidade();
             t.assertTrue(agora == paes, "paes: " + agora + " na operacao " + i);
-            t.assertTrue(dinheiro == 1000, "dinheiro: " + dinheiro + " na operacao " + i);
+            t.assertTrue(dinheiro == 2_000_000, "dinheiro: " + dinheiro + " na operacao " + i);
         }
         t.assertTrue(d.totais(ANA).vendas() + d.totais(BETO).vendas() > 100, "o teste quase nao vendeu");
         t.succeed();
