@@ -1,18 +1,33 @@
 {
   "variants": {
-    "facing=north": {
+    "facing=north,half=lower": {
       "model": "pokemarket:block/vitrine"
     },
-    "facing=east": {
+    "facing=east,half=lower": {
       "model": "pokemarket:block/vitrine",
       "y": 90
     },
-    "facing=south": {
+    "facing=south,half=lower": {
       "model": "pokemarket:block/vitrine",
       "y": 180
     },
-    "facing=west": {
+    "facing=west,half=lower": {
       "model": "pokemarket:block/vitrine",
+      "y": 270
+    },
+    "facing=north,half=upper": {
+      "model": "pokemarket:block/vitrine_cima"
+    },
+    "facing=east,half=upper": {
+      "model": "pokemarket:block/vitrine_cima",
+      "y": 90
+    },
+    "facing=south,half=upper": {
+      "model": "pokemarket:block/vitrine_cima",
+      "y": 180
+    },
+    "facing=west,half=upper": {
+      "model": "pokemarket:block/vitrine_cima",
       "y": 270
     }
   }

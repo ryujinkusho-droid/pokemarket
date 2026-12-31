@@ -4,7 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "pokemarket"
-version = "1.0.1"
+version = "1.1.0"
 displayName = "PokéMarket"
 authors = "Riyu"
 logoFile = "pokemarket_logo.png"
@@ -23,4 +23,11 @@ modId = "minecraft"
 type = "required"
 versionRange = "[1.21.1]"
 ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.pokemarket]]
+modId = "cobblemon"
+type = "optional"
+versionRange = "[1.7.0,)"
+ordering = "AFTER"
 side = "BOTH"

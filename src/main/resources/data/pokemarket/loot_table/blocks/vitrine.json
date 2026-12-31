@@ -6,7 +6,16 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "pokemarket:vitrine"
+          "name": "pokemarket:vitrine",
+          "conditions": [
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "pokemarket:vitrine",
+              "properties": {
+                "half": "lower"
+              }
+            }
+          ]
         }
       ]
     }
