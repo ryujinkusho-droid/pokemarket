@@ -112,7 +112,7 @@ public class MostruarioBlockEntity extends BlockEntity {
                 .map(MostruarioBlockEntity::expor).toList();
     }
 
-    /** Sempre 6 posicoes, para cada produto ficar no lugar escolhido. */
+    /** Sempre 4 posicoes, para cada produto ficar no lugar escolhido. */
     private List<Exposto> daVitrine(MercadoData dados) {
         return Vitrines.visiveis(dados, registro(dados)).stream().map(a -> a == null
                 ? new Exposto(SEM_ANUNCIO, ItemStack.EMPTY, 0, 0) : expor(a)).toList();

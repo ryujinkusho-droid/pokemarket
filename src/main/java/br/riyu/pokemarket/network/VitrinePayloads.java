@@ -62,7 +62,7 @@ public final class VitrinePayloads {
         }
     }
 
-    /** Sempre 6 ids, entao o tamanho nao depende do que o jogador manda. */
+    /** Sempre 4 ids, entao o tamanho nao depende do que o jogador manda. */
     private static void ids(RegistryFriendlyByteBuf b, List<UUID> ids) {
         for (int i = 0; i < Vitrine.LUGARES; i++) b.writeUUID(i < ids.size() ? ids.get(i) : Vitrine.VAZIO);
     }

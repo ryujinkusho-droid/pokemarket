@@ -7,6 +7,7 @@ import br.riyu.pokemarket.itemmarket.AnuncioItem;
 import br.riyu.pokemarket.pokemonmarket.PokemonGuardado;
 import br.riyu.pokemarket.shops.Loja;
 import br.riyu.pokemarket.shops.Vitrine;
+import br.riyu.pokemarket.shops.Vitrines;
 import br.riyu.pokemarket.transactions.Registro;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -353,6 +354,9 @@ public class MercadoData extends SavedData {
         ListTag vitrinesTag = tag.getList("Vitrines", Tag.TAG_COMPOUND);
         for (int i = 0; i < vitrinesTag.size(); i++) {
             Vitrine v = Vitrine.carregar(vitrinesTag.getCompound(i));
+            if (v.produtos().size() > Vitrine.LUGARES) {
+                v = v.com(v.nome(), v.ativa(), Vitrines.arrumar(d, v.produtos()));
+            }
             d.vitrines.put(v.id(), v);
         }
         return d;

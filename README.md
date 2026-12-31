@@ -1,4 +1,4 @@
-# PokéMarket 1.1.0 (Pokémon e catálogo das vitrines)
+# PokéMarket 1.1.1 (Pokémon e catálogo das vitrines)
 
 Mercado físico de itens e Pokémon com moeda própria para Minecraft 1.21.1, NeoForge 21.1.235 ou mais novo.
 Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
@@ -7,7 +7,7 @@ Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
 |---|---|
 | Balcão de Vendas | Compra, venda, estoque, anúncios, carteira, livro-caixa e Minhas Vitrines |
 | Comerciante | Atendente do balcão. Clicar nele abre a mesma tela |
-| Vitrine | 2 blocos de altura. Mostra até 6 anúncios da loja; os visitantes clicam para ver a ficha e comprar |
+| Vitrine | 2 blocos de altura. Em cima 1 Pokémon, embaixo 3 itens, girando; os visitantes clicam para ver a ficha e comprar |
 | Quadro de Leilões | Mostra os 4 anúncios mais novos do mercado. Leilões entram na 1.3 |
 | Caixa de Entregas | Clique para retirar o que não coube no inventário, no time ou no PC |
 | Placa da Guilda | Mostra o brasão da loja: 24 imagens prontas ou um PNG seu |
@@ -27,6 +27,7 @@ cheio, no PC. O mercado recusa Pokémon em batalha, em troca, intransferível ou
 
 ## Vitrine
 A vitrine é só um catálogo: não guarda item nem estoque, e só mostra anúncios ativos da mesma loja.
+A prateleira de cima é para 1 Pokémon e a de baixo para 3 itens.
 1. Coloque a vitrine a até 32 blocos do seu balcão e anuncie os produtos no balcão.
 2. Clique nela, ou vá em Balcão > Vitrines > Configurar, e clique nos anúncios que quer mostrar.
 3. O visitante clica para ver a ficha. O botão Comprar leva à compra do mercado, que confere tudo no servidor.

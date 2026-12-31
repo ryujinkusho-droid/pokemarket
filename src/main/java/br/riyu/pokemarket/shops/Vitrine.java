@@ -10,16 +10,18 @@ import net.minecraft.nbt.Tag;
 
 /**
  * Registro de uma vitrine. Fica nos dados do mundo, nao no bloco, entao conta para o limite e pode ser configurada
- * mesmo com o chunk descarregado. "produtos" sao sempre 6 ids de anuncio; aqui nao ha item nem estoque.
+ * mesmo com o chunk descarregado. "produtos" sao sempre 4 ids de anuncio, 1 Pokemon e 3 itens; aqui nao ha item nem estoque.
  *
  * @param pos null quando a vitrine foi quebrada e esta guardada com a configuracao
  */
 public record Vitrine(UUID id, UUID dono, UUID loja, String nome, String dimensao, BlockPos pos, boolean ativa,
                       List<UUID> produtos) {
-    public static final int LUGARES = 6;
+    public static final int LUGARES = 4;
+    /** Prateleira de cima. Os outros 3 lugares, na de baixo, sao so para itens. */
+    public static final int LUGAR_POKEMON = 0;
     public static final int MAX_NOME = 24;
     public static final UUID VAZIO = new UUID(0, 0);
-    public static final List<UUID> SEM_PRODUTOS = List.of(VAZIO, VAZIO, VAZIO, VAZIO, VAZIO, VAZIO);
+    public static final List<UUID> SEM_PRODUTOS = List.of(VAZIO, VAZIO, VAZIO, VAZIO);
 
     public boolean colocada() {
         return pos != null;
@@ -57,10 +59,15 @@ public record Vitrine(UUID id, UUID dono, UUID loja, String nome, String dimensa
         return t;
     }
 
+    /** Uma vitrine da 1.1.0, com 6 lugares, volta com os 6 ids: quem chama arruma nos lugares novos. */
     public static Vitrine carregar(CompoundTag t) {
         List<UUID> produtos = new ArrayList<>(SEM_PRODUTOS);
         ListTag lista = t.getList("Produtos", Tag.TAG_COMPOUND);
-        for (int i = 0; i < lista.size() && i < LUGARES; i++) produtos.set(i, lista.getCompound(i).getUUID("Id"));
+        for (int i = 0; i < lista.size() && i < 6; i++) {
+            UUID id = lista.getCompound(i).getUUID("Id");
+            if (i < LUGARES) produtos.set(i, id);
+            else produtos.add(id);
+        }
         return new Vitrine(t.getUUID("Id"), t.getUUID("Dono"), t.hasUUID("Loja") ? t.getUUID("Loja") : null,
                 t.getString("Nome"), t.getString("Dimensao"), t.contains("Pos") ? BlockPos.of(t.getLong("Pos")) : null,
                 t.getBoolean("Ativa"), List.copyOf(produtos));

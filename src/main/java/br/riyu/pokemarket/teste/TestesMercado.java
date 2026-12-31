@@ -222,6 +222,10 @@ public class TestesMercado {
         Loja longe = d.abrirLoja(ANA, dim, balcao.east(500));
         Loja outra = d.abrirLoja(BETO, dim, balcao.east(3));
         AnuncioItem pao = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.BREAD), 2, 20);
+        AnuncioItem mon = AnuncioItem.pokemon(ANA, loja.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Torchic", 9);
+        AnuncioItem maca = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.APPLE), 1, 7);
+        d.salvarAnuncio(mon);
+        d.salvarAnuncio(maca);
         AnuncioItem deOutraLoja = AnuncioItem.item(ANA, longe.id(), new ItemStack(Items.APPLE), 5, 3);
         AnuncioItem doBeto = AnuncioItem.item(BETO, outra.id(), new ItemStack(Items.COOKIE), 5, 3);
         for (AnuncioItem a : List.of(pao, deOutraLoja, doBeto)) d.salvarAnuncio(a);
@@ -229,16 +233,21 @@ public class TestesMercado {
         Vitrine v = Vitrines.colocar(d, ANA, dim, balcao.east(2), 10);
         t.assertTrue(v != null && loja.id().equals(v.loja()), "precisa ficar na loja mais proxima do dono");
         t.assertTrue(Vitrines.visiveis(d, v).stream().allMatch(x -> x == null), "nao pode escolher sozinha");
-        v = Vitrines.aplicar(d, v, "Paes", true, produtos(UUID.randomUUID(), pao.id(), deOutraLoja.id(), doBeto.id(), pao.id()));
+        v = Vitrines.aplicar(d, v, "Paes", true, produtos(maca.id(), pao.id(), deOutraLoja.id(), doBeto.id()));
         t.assertTrue(v.nome().equals("Paes") && v.produtos().equals(produtos(Vitrine.VAZIO, pao.id())),
-                "so o pao da propria loja, uma vez");
+                "so o pao: item nao vai em cima, e as outras lojas nao entram");
+        t.assertTrue(Vitrines.aplicar(d, v, "", true, produtos(mon.id(), pao.id(), mon.id(), pao.id())).produtos()
+                .equals(produtos(mon.id(), pao.id())), "Pokemon so em cima, sem repetir");
+        t.assertTrue(Vitrines.arrumar(d, List.of(pao.id(), Vitrine.VAZIO, mon.id(), maca.id())).equals(
+                produtos(mon.id(), pao.id(), maca.id())), "vitrine da 1.1.0 vai para os lugares novos");
+        v = Vitrines.aplicar(d, v, "Paes", true, produtos(Vitrine.VAZIO, pao.id()));
 
         t.setBlock(p, Registros.VITRINE.get());
         MostruarioBlockEntity bloco = t.getBlockEntity(p);
         bloco.definirDono(ANA, "Ana");
         bloco.ligar(v);
         bloco.atualizar(d);
-        t.assertTrue(bloco.expostos().size() == 6 && bloco.expostos().get(1).preco() == 20, "pao no segundo lugar");
+        t.assertTrue(bloco.expostos().size() == 4 && bloco.expostos().get(1).preco() == 20, "pao no primeiro lugar de baixo");
 
         HolderLookup.Provider registros = t.getLevel().registryAccess();
         MercadoData salvo = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);

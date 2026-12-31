@@ -2,6 +2,7 @@ package br.riyu.pokemarket.client;
 
 import br.riyu.pokemarket.registry.BlocoMercado;
 import br.riyu.pokemarket.shops.MostruarioBlockEntity;
+import br.riyu.pokemarket.shops.Vitrine;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import java.util.List;
@@ -18,9 +19,13 @@ import net.minecraft.world.phys.AABB;
 /** Desenha os produtos e precos na vitrine e no quadro. Medidas em pixels do modelo (0 a 16), com a frente ao norte. */
 class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
     private static final float P = 1 / 16F;
-    /** Prateleira de cima e depois a de baixo, da esquerda para a direita de quem olha. */
-    private static final float[][] VITRINE = {{12.5F, 23.2F}, {8, 23.2F}, {3.5F, 23.2F},
-            {12.5F, 13.1F}, {8, 13.1F}, {3.5F, 13.1F}};
+    /** O Pokemon em cima e os 3 itens embaixo, da esquerda para a direita de quem olha. */
+    private static final float[][] VITRINE = {{8, 20.1F}, {12.5F, 12.4F}, {8, 12.4F}, {3.5F, 12.4F}};
+    /** Uma volta a cada 9 segundos. */
+    private static final int VOLTA = 180;
+    private static final float TAMANHO_POKEMON = 0.6F;
+    /** O Cobblemon achata a profundidade do Pokemon em forma de item; isto devolve o volume para ele girar. */
+    private static final float PROFUNDIDADE = 4.6F;
     private static final float[][] QUADRO = {{11.2F, 11.1F}, {4.8F, 11.1F}, {11.2F, 6.3F}, {4.8F, 6.3F}};
 
     private final Font fonte;
@@ -40,21 +45,33 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
         pose.translate(0.5, 0.5, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(180 - be.getBlockState().getValue(BlocoMercado.FACING).toYRot()));
         pose.translate(-0.5, -0.5, -0.5);
+        float angulo = quadro || be.getLevel() == null ? 0
+                : (be.getLevel().getGameTime() % VOLTA + parcial) * 360 / VOLTA;
         for (int i = 0; i < lista.size() && i < lugares.length; i++) {
             MostruarioBlockEntity.Exposto e = lista.get(i);
             if (e.item().isEmpty()) continue;
+            boolean pokemon = !quadro && i == Vitrine.LUGAR_POKEMON;
             float px = lugares[i][0];
             float py = lugares[i][1];
             pose.pushPose();
-            pose.translate(px * P, py * P, (quadro ? 6.3F : 5.5F) * P);
-            float s = quadro ? 0.17F : 0.3F;
-            pose.scale(s, s, quadro ? 0.02F : s);
-            Minecraft.getInstance().getItemRenderer().renderStatic(e.item(), ItemDisplayContext.FIXED,
+            pose.translate(px * P, py * P, (quadro ? 6.3F : pokemon ? 6 : 5.5F) * P);
+            if (!quadro) pose.mulPose(Axis.YP.rotationDegrees(angulo));
+            if (pokemon) {
+                // Os pes ficam 0.25 abaixo do centro do item; sobe para apoiar na prateleira.
+                pose.translate(0, 0.25F * TAMANHO_POKEMON, 0);
+                pose.scale(TAMANHO_POKEMON, TAMANHO_POKEMON, TAMANHO_POKEMON * PROFUNDIDADE);
+            } else {
+                float s = quadro ? 0.17F : 0.28F;
+                pose.scale(s, s, quadro ? 0.02F : s);
+            }
+            Minecraft.getInstance().getItemRenderer().renderStatic(e.item(), pokemon ? ItemDisplayContext.GROUND
+                            : ItemDisplayContext.FIXED,
                     quadro ? luz : LightTexture.FULL_BRIGHT, overlay, pose, buffer, be.getLevel(), i);
             pose.popPose();
             if (e.preco() <= 0) continue;
             preco(pose, buffer, luz, String.format(Locale.GERMANY, "%,d", e.preco()), px,
-                    quadro ? py - 1.7F : i < 3 ? 19.6F : 8.8F, quadro ? 6.55F : 0.2F, quadro ? 0xFF3A2412 : 0xFFFFD98A);
+                    quadro ? py - 1.7F : pokemon ? 19.6F : 8.8F, quadro ? 6.55F : 0.2F, quadro ? 0xFF3A2412 : 0xFFFFD98A,
+                    pokemon ? 0.7F : 0.24F);
         }
         pose.popPose();
     }
@@ -66,12 +83,12 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
     }
 
     private void preco(PoseStack pose, MultiBufferSource buffer, int luz, String texto, float px, float py, float pz,
-                       int cor) {
+                       int cor, float largura) {
         pose.pushPose();
         pose.translate(px * P, py * P, pz * P);
         pose.mulPose(Axis.YP.rotationDegrees(180));
-        // Precos longos encolhem para caber no espaco de 4 pixels.
-        float s = Math.min(0.0085F, 0.24F / Math.max(1, fonte.width(texto)));
+        // Precos longos encolhem para caber na largura, em blocos.
+        float s = Math.min(0.0085F, largura / Math.max(1, fonte.width(texto)));
         pose.scale(s, -s, s);
         fonte.drawInBatch(texto, -fonte.width(texto) / 2F, 0, cor, false, pose.last().pose(), buffer,
                 Font.DisplayMode.POLYGON_OFFSET, 0, luz);

@@ -71,12 +71,32 @@ public final class Vitrines {
                 && v.loja().equals(a.loja());
     }
 
-    /** Sempre 6 posicoes; null nos lugares vazios. */
+    /** Em cima so Pokemon, embaixo so itens. */
+    private static boolean cabe(int lugar, AnuncioItem a) {
+        return (lugar == Vitrine.LUGAR_POKEMON) == a.ehPokemon();
+    }
+
+    /** Leva produtos de uma vitrine antiga para os lugares certos; o que nao couber sai so da vitrine. */
+    public static List<UUID> arrumar(MercadoData dados, List<UUID> antigos) {
+        List<UUID> produtos = new ArrayList<>(Vitrine.SEM_PRODUTOS);
+        for (UUID id : antigos) {
+            AnuncioItem a = dados.anuncio(id);
+            for (int i = 0; a != null && i < Vitrine.LUGARES; i++) {
+                if (cabe(i, a) && produtos.get(i).equals(Vitrine.VAZIO)) {
+                    produtos.set(i, id);
+                    break;
+                }
+            }
+        }
+        return List.copyOf(produtos);
+    }
+
+    /** Sempre 4 posicoes; null nos lugares vazios. */
     public static List<AnuncioItem> visiveis(MercadoData dados, Vitrine v) {
         List<AnuncioItem> lista = new ArrayList<>();
         for (int i = 0; i < Vitrine.LUGARES; i++) {
             AnuncioItem a = v == null || !v.ativa() ? null : dados.anuncio(v.produtos().get(i));
-            lista.add(a != null && permitido(v, a) ? a : null);
+            lista.add(a != null && permitido(v, a) && cabe(i, a) ? a : null);
         }
         return lista;
     }
@@ -86,7 +106,8 @@ public final class Vitrines {
         List<UUID> produtos = new ArrayList<>(Vitrine.SEM_PRODUTOS);
         for (int i = 0; i < Vitrine.LUGARES && i < pedidos.size(); i++) {
             UUID id = pedidos.get(i);
-            if (permitido(v, dados.anuncio(id)) && !produtos.contains(id)) produtos.set(i, id);
+            AnuncioItem a = dados.anuncio(id);
+            if (permitido(v, a) && cabe(i, a) && !produtos.contains(id)) produtos.set(i, id);
         }
         String limpo = Loja.limparNome(nome, Vitrine.MAX_NOME);
         Vitrine nova = v.com(limpo.isEmpty() ? v.nome() : limpo, ativa, List.copyOf(produtos));

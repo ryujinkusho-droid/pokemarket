@@ -61,8 +61,8 @@ public class TelaVitrine extends Screen {
             lugares.set(marcado, Vitrine.VAZIO);
             rebuildWidgets();
         });
-        antes.active = marcado > 0;
-        depois.active = marcado >= 0 && marcado < Vitrine.LUGARES - 1;
+        antes.active = marcado > 1;
+        depois.active = marcado > Vitrine.LUGAR_POKEMON && marcado < Vitrine.LUGARES - 1;
         tirar.active = marcado >= 0 && !lugares.get(marcado).equals(Vitrine.VAZIO);
         addRenderableWidget(antes);
         addRenderableWidget(depois);
@@ -104,8 +104,12 @@ public class TelaVitrine extends Screen {
     private void escolher(Linha l) {
         int onde = lugares.indexOf(l.id());
         if (onde < 0) {
-            onde = marcado >= 0 ? marcado : lugares.indexOf(Vitrine.VAZIO);
-            if (onde < 0) return;
+            // Pokemon sempre em cima; item no lugar marcado ou no primeiro vago embaixo.
+            if (l.pokemon()) onde = Vitrine.LUGAR_POKEMON;
+            else if (marcado > Vitrine.LUGAR_POKEMON) onde = marcado;
+            else onde = lugares.subList(1, Vitrine.LUGARES).indexOf(Vitrine.VAZIO) + 1;
+            // Embaixo ja esta cheio: troca o ultimo.
+            if (onde == 0 && !l.pokemon()) onde = Vitrine.LUGARES - 1;
             lugares.set(onde, l.id());
             // Proximo clique vai para o proximo lugar vago.
             marcado = -1;
@@ -115,11 +119,24 @@ public class TelaVitrine extends Screen {
         rebuildWidgets();
     }
 
+    private int lugarX(int i) {
+        return i == Vitrine.LUGAR_POKEMON ? x + 10 : x + 10 + (i - 1) * CELULA;
+    }
+
+    private int lugarY(int i) {
+        return i == Vitrine.LUGAR_POKEMON ? y + 50 : y + 50 + CELULA;
+    }
+
+    private int larguraLugar(int i) {
+        return i == Vitrine.LUGAR_POKEMON ? 3 * CELULA - 2 : CELULA - 2;
+    }
+
     private int lugarSob(double mx, double my) {
         for (int i = 0; i < Vitrine.LUGARES; i++) {
-            int cx = x + 10 + i % 3 * CELULA;
-            int cy = y + 50 + i / 3 * CELULA;
-            if (mx >= cx && mx < cx + CELULA - 2 && my >= cy && my < cy + CELULA - 2) return i;
+            int cx = lugarX(i);
+            int cy = lugarY(i);
+            int cw = larguraLugar(i);
+            if (mx >= cx && mx < cx + cw && my >= cy && my < cy + CELULA - 2) return i;
         }
         return -1;
     }
@@ -163,15 +180,20 @@ public class TelaVitrine extends Screen {
         Linha dica = null;
         int foco = lugarSob(mx, my);
         for (int i = 0; i < Vitrine.LUGARES; i++) {
-            int cx = x + 10 + i % 3 * CELULA;
-            int cy = y + 50 + i / 3 * CELULA;
-            g.fill(cx, cy, cx + CELULA - 2, cy + CELULA - 2,
+            int cx = lugarX(i);
+            int cy = lugarY(i);
+            int cw = larguraLugar(i);
+            g.fill(cx, cy, cx + cw, cy + CELULA - 2,
                     i == marcado ? Cores.SELECIONADO : i == foco ? Cores.LINHA_FOCO : Cores.LINHA);
             Linha l = linha(lugares.get(i));
-            if (l == null) continue;
-            g.renderItem(l.item(), cx + 11, cy + 6);
-            String preco = font.plainSubstrByWidth(Produto.dinheiro(l.preco()), CELULA - 4);
-            g.drawString(font, preco, cx + (CELULA - 2 - font.width(preco)) / 2, cy + 27, Cores.OURO);
+            if (l == null) {
+                g.drawCenteredString(font, Produto.texto(i == Vitrine.LUGAR_POKEMON ? "lugar_pokemon" : "lugar_item"),
+                        cx + cw / 2, cy + 15, Cores.SUAVE);
+                continue;
+            }
+            g.renderItem(l.item(), cx + cw / 2 - 8, cy + 6);
+            String preco = font.plainSubstrByWidth(Produto.dinheiro(l.preco()), cw - 2);
+            g.drawString(font, preco, cx + (cw - font.width(preco)) / 2, cy + 27, Cores.OURO);
             if (i == foco) dica = l;
         }
         g.drawString(font, Produto.texto("anuncios_da_loja"), x + 142, y + 26, Cores.SUAVE);
