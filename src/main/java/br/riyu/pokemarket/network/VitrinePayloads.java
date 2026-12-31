@@ -14,7 +14,8 @@ public final class VitrinePayloads {
     private VitrinePayloads() {}
 
     /** Abre a configuracao para o dono. "disponiveis" sao os anuncios ativos da loja. */
-    public record Configurar(UUID vitrine, String nome, boolean ativa, List<UUID> produtos, List<Linha> disponiveis)
+    public record Configurar(UUID vitrine, String nome, boolean ativa, List<UUID> produtos, String loja, boolean podeTrocar,
+                             List<Linha> disponiveis)
             implements CustomPacketPayload {
         public static final Type<Configurar> TYPE = new Type<>(PokeMarket.id("vitrine_configurar"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Configurar> CODEC = StreamCodec.of((b, p) -> {
@@ -22,8 +23,11 @@ public final class VitrinePayloads {
             b.writeUtf(p.nome);
             b.writeBoolean(p.ativa);
             ids(b, p.produtos);
+            b.writeUtf(p.loja);
+            b.writeBoolean(p.podeTrocar);
             linhas(b, p.disponiveis);
-        }, b -> new Configurar(b.readUUID(), b.readUtf(), b.readBoolean(), ids(b), linhas(b)));
+        }, b -> new Configurar(b.readUUID(), b.readUtf(), b.readBoolean(), ids(b), b.readUtf(),
+                b.readBoolean(), linhas(b)));
 
         @Override
         public Type<Configurar> type() {

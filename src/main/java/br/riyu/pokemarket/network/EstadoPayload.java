@@ -2,6 +2,7 @@ package br.riyu.pokemarket.network;
 
 import br.riyu.pokemarket.PokeMarket;
 import br.riyu.pokemarket.data.MercadoData;
+import br.riyu.pokemarket.shops.Ramo;
 import br.riyu.pokemarket.transactions.Registro;
 import br.riyu.pokemarket.transactions.Resultado;
 import java.util.ArrayList;
@@ -14,11 +15,13 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.item.ItemStack;
 
-/** O que a tela precisa para se desenhar. "loja" e o nome do vendedor filtrado, ou vazio. "abrir" manda abrir a tela; sem ele, so atualiza a que ja esta aberta. */
-public record EstadoPayload(boolean abrir, Aba aba, String loja, long saldo, int taxa, List<Linha> catalogo, int pagina,
+/** O que a tela precisa para se desenhar. "loja" e o estabelecimento deste balcao,
+ * ou null; "filtro" e a loja que esta sendo olhada no catalogo, ou vazio.
+ * "abrir" manda abrir a tela; sem ele, so atualiza a que ja esta aberta. */
+public record EstadoPayload(boolean abrir, Aba aba, DadosLoja loja, String filtro, String nomeFiltro, long saldo, int taxa, List<Linha> catalogo, int pagina,
                             int paginas, List<Linha> destaque, List<Linha> meus, List<LinhaEstoque> estoque, List<Registro> historico,
-                            MercadoData.Totais totais, int entregas, List<LinhaVitrine> vitrines, int maxVitrines,
-                            Resultado resultado)
+                            MercadoData.Totais totais, int entregas, List<LinhaVitrine> vitrines, int vitrinesUsadas, int maxVitrines,
+                            MinhasLojas minhas,                            Resultado resultado)
         implements CustomPacketPayload {
     public record Linha(UUID id, ItemStack item, int quantidade, long preco, String vendedor, String loja, boolean meu,
                         boolean pokemon) {
@@ -37,6 +40,93 @@ public record EstadoPayload(boolean abrir, Aba aba, String loja, long saldo, int
             return new Linha(b.readUUID(), ItemStack.STREAM_CODEC.decode(b), b.readVarInt(), b.readLong(),
                     b.readUtf(), b.readUtf(), b.readBoolean(), b.readBoolean());
         }
+    }
+
+    /** "permissoes" sao as deste jogador nesta loja; 0 para visitantes. A equipe so vai para quem pode ve-la. */
+    public record DadosLoja(UUID id, String nome, String dono, boolean souDono, int permissoes, boolean aberta,
+                            boolean donoVisivel, Ramo ramo, List<Funcionario> equipe) {
+        void escrever(RegistryFriendlyByteBuf b) {
+            b.writeUUID(id);
+            b.writeUtf(nome);
+            b.writeUtf(dono);
+            b.writeBoolean(souDono);
+            b.writeVarInt(permissoes);
+            b.writeBoolean(aberta);
+            b.writeBoolean(donoVisivel);
+            b.writeEnum(ramo);
+            lista(b, equipe, f -> f.escrever(b));
+        }
+
+        static DadosLoja ler(RegistryFriendlyByteBuf b) {
+            return new DadosLoja(b.readUUID(), b.readUtf(), b.readUtf(), b.readBoolean(), b.readVarInt(),
+                    b.readBoolean(), b.readBoolean(), b.readEnum(Ramo.class), lista(b, Funcionario::ler));
+        }
+    }
+
+    public enum Situacao { ABERTA, FECHADA, SEM_BALCAO, ENCERRANDO, OFERTA }
+
+    /**
+     * Aba Minhas Lojas.
+     *
+     * @param balcaoLivre se este balcao pode receber uma loja do jogador
+     */
+    public record MinhasLojas(List<LinhaLoja> lojas, int maximo, long custo, int horas, boolean podeCriar,
+                              boolean podeTransferir, boolean balcaoLivre) {
+        void escrever(RegistryFriendlyByteBuf b) {
+            lista(b, lojas, l -> l.escrever(b));
+            b.writeVarInt(maximo);
+            b.writeLong(custo);
+            b.writeVarInt(horas);
+            b.writeBoolean(podeCriar);
+            b.writeBoolean(podeTransferir);
+            b.writeBoolean(balcaoLivre);
+        }
+
+        static MinhasLojas ler(RegistryFriendlyByteBuf b) {
+            return new MinhasLojas(lista(b, LinhaLoja::ler), b.readVarInt(), b.readLong(), b.readVarInt(),
+                    b.readBoolean(), b.readBoolean(), b.readBoolean());
+        }
+    }
+
+    /**
+     * @param falta milissegundos ate a exclusao se completar
+     * @param outro para quem a loja foi oferecida ou, em uma OFERTA recebida, quem ofereceu
+     */
+    public record LinhaLoja(UUID id, String nome, Ramo ramo, Situacao situacao, long falta, int vitrines, int anuncios,
+                            int funcionarios, long criadaEm, String outro) {
+        void escrever(RegistryFriendlyByteBuf b) {
+            b.writeUUID(id);
+            b.writeUtf(nome);
+            b.writeEnum(ramo);
+            b.writeEnum(situacao);
+            b.writeLong(falta);
+            b.writeVarInt(vitrines);
+            b.writeVarInt(anuncios);
+            b.writeVarInt(funcionarios);
+            b.writeLong(criadaEm);
+            b.writeUtf(outro);
+        }
+
+        static LinhaLoja ler(RegistryFriendlyByteBuf b) {
+            return new LinhaLoja(b.readUUID(), b.readUtf(), b.readEnum(Ramo.class), b.readEnum(Situacao.class),
+                    b.readLong(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readLong(), b.readUtf());
+        }
+    }
+
+    public record Funcionario(UUID id, String nome, int permissoes) {
+        void escrever(RegistryFriendlyByteBuf b) {
+            b.writeUUID(id);
+            b.writeUtf(nome);
+            b.writeVarInt(permissoes);
+        }
+
+        static Funcionario ler(RegistryFriendlyByteBuf b) {
+            return new Funcionario(b.readUUID(), b.readUtf(), b.readVarInt());
+        }
+    }
+
+    public int permissoes() {
+        return loja == null ? 0 : loja.permissoes();
     }
 
     /** Uma vitrine do jogador na aba Minhas Vitrines. */
@@ -82,7 +172,10 @@ public record EstadoPayload(boolean abrir, Aba aba, String loja, long saldo, int
     private void escrever(RegistryFriendlyByteBuf b) {
         b.writeBoolean(abrir);
         b.writeEnum(aba);
-        b.writeUtf(loja);
+        b.writeBoolean(loja != null);
+        if (loja != null) loja.escrever(b);
+        b.writeUtf(filtro);
+        b.writeUtf(nomeFiltro);
         b.writeLong(saldo);
         b.writeVarInt(taxa);
         lista(b, catalogo, l -> l.escrever(b));
@@ -97,17 +190,22 @@ public record EstadoPayload(boolean abrir, Aba aba, String loja, long saldo, int
         b.writeLong(totais.vendas());
         b.writeVarInt(entregas);
         lista(b, vitrines, l -> l.escrever(b));
+        b.writeVarInt(vitrinesUsadas);
         b.writeVarInt(maxVitrines);
+        b.writeBoolean(minhas != null);
+        if (minhas != null) minhas.escrever(b);
         b.writeBoolean(resultado.ok());
         b.writeUtf(resultado.chave());
     }
 
     private static EstadoPayload ler(RegistryFriendlyByteBuf b) {
-        return new EstadoPayload(b.readBoolean(), b.readEnum(Aba.class), b.readUtf(), b.readLong(), b.readVarInt(),
+        return new EstadoPayload(b.readBoolean(), b.readEnum(Aba.class),
+                b.readBoolean() ? DadosLoja.ler(b) : null, b.readUtf(), b.readUtf(), b.readLong(), b.readVarInt(),
                 lista(b, Linha::ler), b.readVarInt(), b.readVarInt(), lista(b, Linha::ler), lista(b, Linha::ler),
                 lista(b, LinhaEstoque::ler), lista(b, Registro::ler),
                 new MercadoData.Totais(b.readLong(), b.readLong(), b.readLong()), b.readVarInt(),
-                lista(b, LinhaVitrine::ler), b.readVarInt(),
+                lista(b, LinhaVitrine::ler), b.readVarInt(), b.readVarInt(),
+                b.readBoolean() ? MinhasLojas.ler(b) : null,
                 new Resultado(b.readBoolean(), b.readUtf()));
     }
 

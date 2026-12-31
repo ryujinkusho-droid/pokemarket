@@ -101,6 +101,9 @@ public class MostruarioBlockEntity extends BlockEntity {
     }
 
     public void atualizar(MercadoData dados) {
+        // A loja pode ter mudado de dono.
+        Vitrine v = registro(dados);
+        if (v != null && !v.dono().equals(dono)) definirDono(v.dono(), dados.nome(v.dono()));
         List<Exposto> novos = quadro() ? maisNovos(dados) : daVitrine(dados);
         if (iguais(novos, expostos)) return;
         expostos = novos;
@@ -108,7 +111,7 @@ public class MostruarioBlockEntity extends BlockEntity {
     }
 
     private static List<Exposto> maisNovos(MercadoData dados) {
-        return dados.anuncios().stream().sorted(Ordem.RECENTES.comparador).limit(4)
+        return dados.anuncios().stream().filter(dados::aVenda).sorted(Ordem.RECENTES.comparador).limit(4)
                 .map(MostruarioBlockEntity::expor).toList();
     }
 

@@ -15,7 +15,12 @@ import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import br.riyu.pokemarket.data.ImagensData;
 import br.riyu.pokemarket.registry.BlocoVitrine;
 import br.riyu.pokemarket.shops.Brasoes;
+import br.riyu.pokemarket.shops.Equipe;
 import br.riyu.pokemarket.shops.Loja;
+import br.riyu.pokemarket.shops.Lojas;
+import br.riyu.pokemarket.shops.Ramo;
+import br.riyu.pokemarket.shops.Permissao;
+import br.riyu.pokemarket.transactions.Registro;
 import br.riyu.pokemarket.shops.Vitrine;
 import br.riyu.pokemarket.shops.Vitrines;
 import java.util.ArrayList;
@@ -31,6 +36,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -55,9 +64,29 @@ public class TestesMercado {
         return d;
     }
 
+    /** Reabre a loja sem balcao da pessoa ou cria outra, sem limite de quantidade. */
+    private static Loja abrir(MercadoData d, UUID quem, String dimensao, BlockPos pos) {
+        Loja l = Lojas.balcaoColocado(d, quem, dimensao, pos);
+        if (l != null) return l;
+        String nome = "Loja " + d.nome(quem) + " " + (d.lojasDe(quem).size() + 1);
+        Lojas.criar(d, R, new Lojas.Limites(true, true, 99, 0, 24, 10), false, quem, nome, Ramo.GERAL, "guilda",
+                dimensao, pos);
+        return d.lojaChamada(nome);
+    }
+
+    /** A primeira loja da pessoa, criada na hora se ainda nao existir. */
+    private static Loja lojaDe(MercadoData d, UUID quem) {
+        return d.lojasDe(quem).isEmpty() ? abrir(d, quem, "minecraft:overworld",
+                new BlockPos((int) quem.getMostSignificantBits() * 100, 64, 0)) : d.lojasDe(quem).get(0);
+    }
+
+    private static UUID idLoja(MercadoData d, UUID quem) {
+        return lojaDe(d, quem).id();
+    }
+
     private static AnuncioItem anunciar(GameTestHelper t, MercadoData d, ItemStack item, int n, long preco) {
-        d.estoque(ANA).setItem(0, item);
-        Resultado r = MercadoItens.anunciar(d, R, ANA, null, 0, MercadoItens.idDe(item), n, preco);
+        d.estoque(idLoja(d, ANA)).setItem(0, item);
+        Resultado r = MercadoItens.anunciar(d, R, lojaDe(d, ANA), 0, MercadoItens.idDe(item), n, preco);
         t.assertTrue(r.ok(), "anunciar: " + r.chave());
         return d.anuncios().iterator().next();
     }
@@ -70,12 +99,12 @@ public class TestesMercado {
     public static void compraCobraTaxaEEntrega(GameTestHelper t) {
         MercadoData d = novo();
         AnuncioItem a = anunciar(t, d, new ItemStack(Items.BREAD, 10), 10, 20);
-        t.assertTrue(d.estoque(ANA).isEmpty(), "os itens anunciados precisam sair do estoque");
+        t.assertTrue(d.estoque(idLoja(d, ANA)).isEmpty(), "os itens anunciados precisam sair do estoque");
         t.assertTrue(MercadoItens.comprar(d, R, BETO, a.id(), 5, 20).ok(), "compra recusada");
         t.assertTrue(d.carteiras().saldo(BETO) == 400, "saldo do comprador");
         t.assertTrue(d.carteiras().saldo(ANA) == 595, "vendedor recebe 100 menos 5% de taxa");
         t.assertTrue(entregue(d, BETO) == 5 && d.anuncio(a.id()).quantidade() == 5, "quantidades");
-        t.assertTrue(d.totais(ANA).faturamento() == 100 && d.totais(ANA).taxas() == 5, "livro-caixa");
+        t.assertTrue(d.totais(idLoja(d, ANA)).faturamento() == 100 && d.totais(idLoja(d, ANA)).taxas() == 5, "livro-caixa");
         t.succeed();
     }
 
@@ -89,7 +118,7 @@ public class TestesMercado {
         t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), 0, 60).ok(), "quantidade zero");
         t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), -5, 60).ok(), "quantidade negativa");
         t.assertTrue(!MercadoItens.comprar(d, R, ANA, a.id(), 1, 60).ok(), "comprar de si mesmo");
-        t.assertTrue(!MercadoItens.cancelar(d, BETO, a.id()).ok(), "cancelar anuncio dos outros");
+        t.assertTrue(!MercadoItens.cancelar(d, lojaDe(d, BETO), a.id()).ok(), "cancelar anuncio dos outros");
         t.assertTrue(d.carteiras().saldo(ANA) == 500 && d.carteiras().saldo(BETO) == 500, "saldos mudaram");
         t.assertTrue(entregue(d, BETO) == 0 && d.anuncio(a.id()).quantidade() == 10, "itens mudaram");
         t.succeed();
@@ -112,7 +141,7 @@ public class TestesMercado {
         ItemStack espada = new ItemStack(Items.DIAMOND_SWORD);
         espada.set(DataComponents.CUSTOM_NAME, Component.literal("Obra-prima"));
         AnuncioItem a = anunciar(t, d, espada, 1, 77);
-        d.estoque(ANA).setItem(3, new ItemStack(Items.WHEAT, 32));
+        d.estoque(idLoja(d, ANA)).setItem(3, new ItemStack(Items.WHEAT, 32));
         d.entregar(BETO, new ItemStack(Items.EMERALD), 130);
         Transferencias.enviar(d, R, ANA, "Beto", 50);
 
@@ -121,9 +150,211 @@ public class TestesMercado {
         AnuncioItem b = v.anuncio(a.id());
         t.assertTrue(b != null && ItemStack.matches(b.modelo(), a.modelo()) && b.precoUnitario() == 77, "anuncio");
         t.assertTrue(v.carteiras().saldo(ANA) == 450 && v.carteiras().saldo(BETO) == 550, "saldos");
-        t.assertTrue(v.estoque(ANA).getItem(3).getCount() == 32, "estoque");
+        t.assertTrue(v.estoque(idLoja(v, ANA)).getItem(3).getCount() == 32, "estoque");
         t.assertTrue(entregue(v, BETO) == 130, "entregas");
-        t.assertTrue(v.historico(ANA).equals(d.historico(ANA)) && v.nome(BETO).equals("Beto"), "historico");
+        t.assertTrue(v.historico(ANA).equals(d.historico(ANA)) && v.historico(ANA).size() == 1
+                && v.loja(idLoja(d, ANA)).equals(lojaDe(d, ANA)) && v.nome(BETO).equals("Beto"), "historico");
+        t.succeed();
+    }
+
+    /** Cada loja tem o proprio estoque, catalogo e livro, mesmo sendo do mesmo dono. */
+    @GameTest(template = "vazio")
+    public static void lojasDoMesmoDonoSaoSeparadas(GameTestHelper t) {
+        MercadoData d = novo();
+        Loja a = abrir(d, ANA, "minecraft:overworld", new BlockPos(0, 64, 0));
+        Loja b = abrir(d, ANA, "minecraft:overworld", new BlockPos(9, 64, 0));
+        t.assertTrue(!a.id().equals(b.id()) && !a.nome().equals(b.nome()), "duas lojas");
+        d.estoque(a.id()).setItem(0, new ItemStack(Items.BREAD, 10));
+        t.assertTrue(!MercadoItens.anunciar(d, R, b, 0, "minecraft:bread", 5, 20).ok(), "estoque de outra loja");
+        t.assertTrue(MercadoItens.anunciar(d, R, a, 0, "minecraft:bread", 5, 20).ok(), "anunciar");
+        UUID id = d.anuncios().iterator().next().id();
+        t.assertTrue(!MercadoItens.cancelar(d, b, id).ok() && !MercadoItens.mudarPreco(d, R, b, id, 1).ok(),
+                "uma loja nao mexe no anuncio da outra");
+        t.assertTrue(MercadoItens.mudarPreco(d, R, a, id, 30).ok(), "mudar preco");
+        t.assertTrue(!MercadoItens.comprar(d, R, BETO, id, 1, 20).ok(), "o preco antigo nao vale mais");
+        d.salvarLoja(a.comAberta(false));
+        t.assertTrue(!MercadoItens.comprar(d, R, BETO, id, 1, 30).ok(), "loja fechada nao vende");
+        d.salvarLoja(a);
+        t.assertTrue(MercadoItens.comprar(d, R, BETO, id, 1, 30).ok(), "compra");
+        t.assertTrue(d.totais(a.id()).vendas() == 1 && d.totais(b.id()).vendas() == 0 && d.vendas(a.id()).size() == 1
+                && d.vendas(b.id()).isEmpty() && d.historico(ANA).isEmpty(), "a venda fica no livro da loja certa");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void criarLojaValidaTudo(GameTestHelper t) {
+        MercadoData d = novo();
+        Lojas.Limites pago = new Lojas.Limites(true, true, 3, 200, 24, 10);
+        for (String ruim : new String[] {"", "  ", "ab", "x".repeat(33), "Loja\u00a7cVermelha", "<b>oi</b>"}) {
+            t.assertTrue(!Lojas.criar(d, R, pago, false, ANA, ruim, Ramo.GERAL, "guilda", "", null).ok(), "nome: " + ruim);
+        }
+        t.assertTrue(d.carteiras().saldo(ANA) == 500 && d.lojas().isEmpty(), "nome ruim nao cobra nem cria");
+        t.assertTrue(Lojas.criar(d, R, pago, false, ANA, " Mercado   Medieval ", Ramo.COMIDA, "coroa", "", null).ok(), "criar");
+        Loja l = d.lojaChamada("MERCADO MEDIEVAL");
+        t.assertTrue(l != null && l.nome().equals("Mercado Medieval") && l.dono().equals(ANA) && l.ramo() == Ramo.COMIDA
+                && l.brasao().equals("coroa") && l.criadaEm() > 0, "dados da loja");
+        t.assertTrue(d.estoque(l.id()).isEmpty() && d.anuncios().isEmpty() && d.carteiras().saldo(ANA) == 300, "nasce vazia");
+        t.assertTrue(!Lojas.criar(d, R, pago, false, BETO, "mercado medieval", Ramo.GERAL, "guilda", "", null).ok(), "repetido");
+        t.assertTrue(Lojas.criar(d, R, pago, false, ANA, "Segunda", Ramo.GERAL, "guilda", "", null).ok(), "segunda");
+        t.assertTrue(!Lojas.criar(d, R, pago, false, ANA, "Terceira", Ramo.GERAL, "guilda", "", null).ok(), "sem saldo");
+        Lojas.Limites gratis = Lojas.Limites.PADRAO;
+        t.assertTrue(Lojas.criar(d, R, gratis, false, ANA, "Terceira", Ramo.GERAL, "guilda", "", null).ok(), "terceira");
+        t.assertTrue(!Lojas.criar(d, R, gratis, false, ANA, "Quarta", Ramo.GERAL, "guilda", "", null).ok(), "limite de 3");
+        Lojas.Limites fechado = new Lojas.Limites(false, true, 3, 0, 24, 10);
+        t.assertTrue(!Lojas.criar(d, R, fechado, false, BETO, "Do Beto", Ramo.GERAL, "guilda", "", null).ok()
+                && Lojas.criar(d, R, fechado, true, BETO, "Do Beto", Ramo.GERAL, "guilda", "", null).ok(), "so admin cria");
+        t.assertTrue(d.lojasDe(ANA).size() == 3 && d.carteiras().saldo(ANA) == 100, "contas finais");
+        t.succeed();
+    }
+
+    /** Excluir devolve cada item e cada Pokemon uma vez so, mesmo salvando no meio, e so depois do prazo. */
+    @GameTest(template = "vazio")
+    public static void excluirLojaDevolveTudo(GameTestHelper t) {
+        MercadoData d = novo();
+        ImagensData im = new ImagensData();
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        String dim = "minecraft:overworld";
+        BlockPos balcao = new BlockPos(0, 64, 0);
+        Loja l = abrir(d, ANA, dim, balcao);
+        Loja outra = abrir(d, ANA, dim, balcao.east(500));
+        for (Loja x : List.of(l, outra)) {
+            d.salvarLoja(x.comFuncionario(BETO, Permissao.ESTOQUE.bit()));
+            d.estoque(x.id()).setItem(5, new ItemStack(Items.BREAD, 40));
+        }
+        t.assertTrue(MercadoItens.anunciar(d, R, l, 5, "minecraft:bread", 15, 10).ok(), "anunciar");
+        UUID pao = d.anuncios().iterator().next().id();
+        CompoundTag bicho = new CompoundTag();
+        bicho.putString("Teste", "eevee");
+        AnuncioItem mon = AnuncioItem.pokemon(ANA, l.id(), new ItemStack(Items.PAPER), bicho, "Eevee", 50);
+        d.salvarAnuncio(mon);
+        t.assertTrue(MercadoItens.comprar(d, R, BETO, pao, 5, 10).ok(), "venda antes de excluir");
+        Vitrine fica = Vitrines.colocar(d, ANA, dim, balcao.east(1), 10);
+        Vitrine guardada = Vitrines.colocar(d, ANA, dim, balcao.east(2), 10);
+        Vitrines.aplicar(d, fica, "Paes", true, produtos(mon.id(), pao));
+        Vitrines.guardar(d, guardada.id(), dim, balcao.east(2));
+
+        t.assertTrue(!Lojas.pedirExclusao(d, d.loja(l.id()), "outro nome", 1000).ok(), "precisa digitar o nome certo");
+        t.assertTrue(Lojas.pedirExclusao(d, d.loja(l.id()), l.nome().toUpperCase(), 1000).ok(), "pedir");
+        t.assertTrue(!MercadoItens.comprar(d, R, BETO, pao, 1, 10).ok(), "nao vende durante o prazo");
+        t.assertTrue(Lojas.encerrarVencidas(d, im, 999).isEmpty(), "antes do prazo");
+        t.assertTrue(Lojas.cancelarExclusao(d, d.loja(l.id())).ok() && MercadoItens.comprar(d, R, BETO, pao, 1, 10).ok(),
+                "desistir volta ao normal");
+        Lojas.pedirExclusao(d, d.loja(l.id()), l.nome(), 1000);
+        d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(Lojas.encerrarVencidas(d, im, 1000).size() == 1, "o prazo continua depois de reiniciar");
+        for (int i = 0; i < 2; i++) {
+            t.assertTrue(entregue(d, ANA) == 34 && d.pokemons(ANA).size() == 1 && entregue(d, BETO) == 6,
+                    "devolucao: " + entregue(d, ANA));
+            t.assertTrue(d.loja(l.id()) == null && d.anuncios().isEmpty() && d.lojaChamada(l.nome()) == null, "acabou");
+            t.assertTrue(d.encerradas().size() == 1 && d.totais(l.id()).vendas() == 2 && d.vendas(l.id()).size() == 2,
+                    "o historico fica");
+            t.assertTrue(d.vitrinesDe(ANA).size() == 1 && d.vitrine(fica.id()).loja() == null
+                    && d.vitrine(fica.id()).produtos().equals(Vitrine.SEM_PRODUTOS), "vitrines soltas");
+            t.assertTrue(ANA.equals(d.donoDoBalcao(dim, balcao)), "o balcao fica livre para o dono");
+            t.assertTrue(d.loja(outra.id()).permissoes(BETO) == Permissao.ESTOQUE.bit()
+                    && d.estoque(outra.id()).getItem(5).getCount() == 40, "a outra loja nao muda");
+            t.assertTrue(Lojas.encerrarVencidas(d, im, Long.MAX_VALUE).isEmpty(), "nao encerra duas vezes");
+            d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        }
+        t.assertTrue(d.carteiras().saldo(ANA) == 558 && d.carteiras().saldo(BETO) == 440, "saldos nao mudam");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void transferirLojaPrecisaDeAceite(GameTestHelper t) {
+        MercadoData d = novo();
+        Lojas.Limites lim = Lojas.Limites.PADRAO;
+        UUID caio = new UUID(3, 3);
+        d.conhecer(caio, "Caio", R);
+        String dim = "minecraft:overworld";
+        Loja l = abrir(d, ANA, dim, new BlockPos(0, 64, 0));
+        d.salvarLoja(l.comFuncionario(BETO, Permissao.TODAS).comFuncionario(caio, Permissao.PRECOS.bit()));
+        d.estoque(l.id()).setItem(0, new ItemStack(Items.BREAD, 10));
+        MercadoItens.anunciar(d, R, l, 0, "minecraft:bread", 4, 10);
+        UUID pao = d.anuncios().iterator().next().id();
+        d.salvarAnuncio(AnuncioItem.pokemon(ANA, l.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Eevee", 50));
+        Vitrine v = Vitrines.colocar(d, ANA, dim, new BlockPos(1, 64, 0), 10);
+        t.assertTrue(!Lojas.aceitar(d, lim, d.loja(l.id()), BETO).ok(), "sem oferta");
+        t.assertTrue(Lojas.oferecer(d, lim, d.loja(l.id()), "Beto").ok(), "oferecer");
+        t.assertTrue(d.loja(l.id()).dono().equals(ANA), "oferecer nao muda o dono");
+        t.assertTrue(!Lojas.aceitar(d, lim, d.loja(l.id()), caio).ok(), "a oferta era para o Beto");
+        t.assertTrue(!Lojas.aceitar(d, new Lojas.Limites(true, true, 0, 0, 24, 10), d.loja(l.id()), BETO).ok(), "limite de lojas");
+        t.assertTrue(!Lojas.aceitar(d, new Lojas.Limites(true, true, 3, 0, 24, 0), d.loja(l.id()), BETO).ok(), "limite de vitrines");
+        t.assertTrue(Lojas.aceitar(d, lim, d.loja(l.id()), BETO).ok(), "aceitar");
+        Loja n = d.loja(l.id());
+        t.assertTrue(d.lojas().size() == 1 && n.dono().equals(BETO) && n.ofertaPara() == null, "uma loja, um dono");
+        t.assertTrue(n.permissoes(ANA) == 0 && n.permissoes(BETO) == Permissao.TODAS
+                && n.permissoes(caio) == Permissao.PRECOS.bit() && !n.equipe().containsKey(BETO), "permissoes");
+        t.assertTrue(d.vitrine(v.id()).dono().equals(BETO) && d.vitrinesDe(ANA).isEmpty(), "vitrines");
+        t.assertTrue(d.pokemons(ANA).size() == 1 && d.pokemons(BETO).isEmpty(), "o Pokemon volta para quem era dono dele");
+        t.assertTrue(Armazem.contar(d.estoque(l.id()), new ItemStack(Items.BREAD)) == 6, "estoque vai junto");
+        t.assertTrue(MercadoItens.comprar(d, R, ANA, pao, 1, 10).ok() && d.carteiras().saldo(BETO) == 510, "venda ao novo dono");
+        t.assertTrue(!Lojas.aceitar(d, lim, d.loja(l.id()), BETO).ok(), "aceitar duas vezes");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void funcionarioSoPodeOQueRecebeu(GameTestHelper t) {
+        MercadoData d = novo();
+        UUID caio = new UUID(3, 3);
+        d.conhecer(caio, "Caio", R);
+        Loja a = abrir(d, ANA, "minecraft:overworld", new BlockPos(0, 64, 0));
+        Loja b = abrir(d, ANA, "minecraft:overworld", new BlockPos(9, 64, 0));
+        t.assertTrue(a.permissoes(ANA) == Permissao.TODAS && a.permissoes(BETO) == 0, "dono e visitante");
+        t.assertTrue(!Equipe.adicionar(d, a, 0, false, "Caio").ok(), "visitante nao contrata");
+        t.assertTrue(!Equipe.adicionar(d, a, Permissao.TODAS, true, "Ana").ok(), "o dono nao e funcionario");
+        t.assertTrue(Equipe.adicionar(d, a, Permissao.TODAS, true, "beto").ok(), "contratar");
+        t.assertTrue(d.loja(a.id()).permissoes(BETO) == 0, "entra sem permissao nenhuma");
+        int gerente = Permissao.FUNCIONARIOS.bit() | Permissao.PRECOS.bit();
+        t.assertTrue(Equipe.mudar(d, d.loja(a.id()), ANA, Permissao.TODAS, true, BETO, gerente).ok(), "dar permissao");
+        t.assertTrue(Equipe.adicionar(d, d.loja(a.id()), gerente, false, "Caio").ok(), "gerente contrata");
+        Loja x = d.loja(a.id());
+        t.assertTrue(!Equipe.mudar(d, x, BETO, gerente, false, BETO, Permissao.TODAS).ok(), "nao se promove");
+        t.assertTrue(!Equipe.mudar(d, x, BETO, gerente, false, caio, Permissao.ESTOQUE.bit()).ok(), "nao da o que nao tem");
+        t.assertTrue(!Equipe.mudar(d, x, BETO, gerente, false, caio, gerente).ok(), "so o dono faz gerentes");
+        t.assertTrue(Equipe.mudar(d, x, BETO, gerente, false, caio, Permissao.PRECOS.bit()).ok(), "da o que tem");
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        MercadoData v = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(v.loja(a.id()).permissoes(BETO) == gerente && v.loja(b.id()).permissoes(BETO) == 0,
+                "a permissao persiste e vale so em uma loja");
+        t.assertTrue(Equipe.remover(d, d.loja(a.id()), ANA, Permissao.TODAS, true, BETO).ok()
+                && d.loja(a.id()).permissoes(BETO) == 0, "demitir");
+        t.succeed();
+    }
+
+    /** Mundo salvo pela 1.1: o que era do jogador vai para a primeira loja dele, uma vez so. */
+    @GameTest(template = "vazio")
+    public static void mundoAntigoPassaParaALoja(GameTestHelper t) {
+        MercadoData d = novo();
+        Loja a = abrir(d, ANA, "minecraft:overworld", new BlockPos(0, 64, 0));
+        Loja b = abrir(d, ANA, "minecraft:overworld", new BlockPos(9, 64, 0));
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        CompoundTag tag = d.save(new CompoundTag(), registros);
+        for (Tag x : tag.getList("Jogadores", Tag.TAG_COMPOUND)) {
+            CompoundTag j = (CompoundTag) x;
+            SimpleContainer c = new SimpleContainer(54);
+            c.setItem(7, new ItemStack(Items.BREAD, 33));
+            j.put("Estoque", ContainerHelper.saveAllItems(new CompoundTag(), c.getItems(), registros));
+            j.putLong("Faturamento", 100);
+            j.putLong("Vendas", 2);
+            ListTag h = new ListTag();
+            h.add(Registro.novo(UUID.randomUUID(), Registro.Tipo.VENDA, "Zeca", "", 1, 95, 5).salvar());
+            h.add(Registro.novo(UUID.randomUUID(), Registro.Tipo.ENVIO, "Zeca", "", 0, -9, 0).salvar());
+            j.put("Historico", h);
+        }
+        ItemStack pao = new ItemStack(Items.BREAD);
+        // Beto ainda nao tem loja: o estoque dele espera, mesmo salvando e abrindo de novo.
+        for (int i = 0; i < 3; i++) {
+            d = MercadoData.carregar(tag, registros);
+            tag = d.save(new CompoundTag(), registros);
+        }
+        t.assertTrue(Armazem.contar(d.estoque(a.id()), pao) == 33 && d.estoque(b.id()).isEmpty(), "estoque da Ana");
+        t.assertTrue(d.totais(a.id()).faturamento() == 100 && d.totais(a.id()).vendas() == 2, "totais");
+        t.assertTrue(d.vendas(a.id()).size() == 1 && d.historico(ANA).size() == 1, "vendas na loja, envios na carteira");
+        Loja c = abrir(d, BETO, "minecraft:overworld", new BlockPos(50, 64, 0));
+        t.assertTrue(Armazem.contar(d.estoque(c.id()), pao) == 33, "estoque do Beto entra na loja nova");
+        d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(Armazem.contar(d.estoque(c.id()), pao) == 33 && d.totais(c.id()).vendas() == 2, "sem duplicar");
         t.succeed();
     }
 
@@ -135,7 +366,7 @@ public class TestesMercado {
         d.carteiras().definir(ANA, 1_000_000);
         d.carteiras().definir(BETO, 1_000_000);
         ItemStack pao = new ItemStack(Items.BREAD);
-        for (int i = 0; i < 54; i++) d.estoque(ANA).setItem(i, new ItemStack(Items.BREAD, 64));
+        for (int i = 0; i < 54; i++) d.estoque(idLoja(d, ANA)).setItem(i, new ItemStack(Items.BREAD, 64));
         int paes = 54 * 64;
         UUID[] gente = {ANA, BETO};
         for (int i = 0; i < 5000; i++) {
@@ -143,27 +374,27 @@ public class TestesMercado {
             List<AnuncioItem> todos = List.copyOf(d.anuncios());
             AnuncioItem a = todos.isEmpty() ? null : todos.get(r.nextInt(todos.size()));
             switch (r.nextInt(4)) {
-                case 0 -> MercadoItens.anunciar(d, R, eu, null, r.nextInt(54), "minecraft:bread", r.nextInt(200) - 5, r.nextInt(9));
-                case 1 -> { if (a != null) MercadoItens.cancelar(d, eu, a.id()); }
+                case 0 -> MercadoItens.anunciar(d, R, lojaDe(d, eu), r.nextInt(54), "minecraft:bread", r.nextInt(200) - 5, r.nextInt(9));
+                case 1 -> { if (a != null) MercadoItens.cancelar(d, lojaDe(d, eu), a.id()); }
                 case 2 -> { if (a != null) MercadoItens.comprar(d, R, eu, a.id(), r.nextInt(90) - 5, a.precoUnitario()); }
                 default -> {
                     // O jogador guarda no estoque o que recebeu.
                     List<ItemStack> fila = List.copyOf(d.entregas(eu));
                     d.entregas(eu).clear();
-                    for (ItemStack s : fila) d.entregar(eu, pao, Armazem.guardar(d.estoque(eu), pao, s.getCount()));
+                    for (ItemStack s : fila) d.entregar(eu, pao, Armazem.guardar(d.estoque(idLoja(d, eu)), pao, s.getCount()));
                 }
             }
             int agora = 0;
             long dinheiro = 0;
             for (UUID g : gente) {
-                agora += Armazem.contar(d.estoque(g), pao) + entregue(d, g);
-                dinheiro += d.carteiras().saldo(g) + d.totais(g).taxas();
+                agora += Armazem.contar(d.estoque(idLoja(d, g)), pao) + entregue(d, g);
+                dinheiro += d.carteiras().saldo(g) + d.totais(idLoja(d, g)).taxas();
             }
             for (AnuncioItem x : d.anuncios()) agora += x.quantidade();
             t.assertTrue(agora == paes, "paes: " + agora + " na operacao " + i);
             t.assertTrue(dinheiro == 2_000_000, "dinheiro: " + dinheiro + " na operacao " + i);
         }
-        t.assertTrue(d.totais(ANA).vendas() + d.totais(BETO).vendas() > 100, "o teste quase nao vendeu");
+        t.assertTrue(d.totais(idLoja(d, ANA)).vendas() + d.totais(idLoja(d, BETO)).vendas() > 100, "o teste quase nao vendeu");
         t.succeed();
     }
 
@@ -218,9 +449,9 @@ public class TestesMercado {
         String dim = t.getLevel().dimension().location().toString();
         BlockPos p = new BlockPos(1, 1, 1);
         BlockPos balcao = t.absolutePos(p).west(2);
-        Loja loja = d.abrirLoja(ANA, dim, balcao);
-        Loja longe = d.abrirLoja(ANA, dim, balcao.east(500));
-        Loja outra = d.abrirLoja(BETO, dim, balcao.east(3));
+        Loja loja = abrir(d, ANA, dim, balcao);
+        Loja longe = abrir(d, ANA, dim, balcao.east(500));
+        Loja outra = abrir(d, BETO, dim, balcao.east(3));
         AnuncioItem pao = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.BREAD), 2, 20);
         AnuncioItem mon = AnuncioItem.pokemon(ANA, loja.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Torchic", 9);
         AnuncioItem maca = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.APPLE), 1, 7);
@@ -288,8 +519,8 @@ public class TestesMercado {
         MercadoData d = novo();
         CompoundTag dados = new CompoundTag();
         dados.putString("Teste", "pikachu");
-        AnuncioItem a = AnuncioItem.pokemon(ANA, null, new ItemStack(Items.PAPER), dados, "Pikachu", 100);
-        AnuncioItem b = AnuncioItem.pokemon(ANA, null, new ItemStack(Items.PAPER), dados.copy(), "Eevee", 100);
+        AnuncioItem a = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), dados, "Pikachu", 100);
+        AnuncioItem b = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), dados.copy(), "Eevee", 100);
         d.salvarAnuncio(a);
         d.salvarAnuncio(b);
         t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), 2, 100).ok(), "so existe um");
@@ -297,7 +528,7 @@ public class TestesMercado {
         d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
         t.assertTrue(MercadoItens.comprar(d, R, BETO, a.id(), 1, 100).ok(), "compra");
         t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), 1, 100).ok(), "nao pode vender duas vezes");
-        t.assertTrue(MercadoItens.cancelar(d, ANA, b.id()).ok(), "recolher");
+        t.assertTrue(MercadoItens.cancelar(d, lojaDe(d, ANA), b.id()).ok(), "recolher");
         d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
         t.assertTrue(d.pokemons(BETO).size() == 1 && d.pokemons(BETO).get(0).dados().equals(dados)
                 && d.pokemons(BETO).get(0).especie().equals("Pikachu"), "comprador");
@@ -331,7 +562,7 @@ public class TestesMercado {
         MercadoData d = novo();
         ImagensData im = new ImagensData();
         BlockPos p = new BlockPos(5, 64, 5);
-        Loja l = d.abrirLoja(ANA, "minecraft:overworld", p);
+        Loja l = abrir(d, ANA, "minecraft:overworld", p);
         t.assertTrue(!Brasoes.definir(d, im, l, "nao_existe", new byte[0], true).ok(), "id desconhecido");
         t.assertTrue(!Brasoes.definir(d, im, l, "", new byte[100], true).ok(), "tamanho errado");
         byte[] pontos = new byte[ImagensData.BYTES];
@@ -344,7 +575,7 @@ public class TestesMercado {
         t.assertTrue(im2.ler(brasao) != null && im2.ler(brasao)[7] == 42, "imagem persiste");
         d.fecharLoja("minecraft:overworld", p);
         MercadoData v = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
-        Loja mudou = v.abrirLoja(ANA, "minecraft:overworld", p.east(40));
+        Loja mudou = abrir(v, ANA, "minecraft:overworld", p.east(40));
         t.assertTrue(mudou.id().equals(l.id()) && mudou.brasao().equals(brasao), "mudar o balcao mantem o brasao");
         t.assertTrue(v.lojaPerto(BETO, "minecraft:overworld", p.east(40)) == null, "loja de outro dono");
         t.assertTrue(Brasoes.definir(v, im2, mudou, "coroa", new byte[0], true).ok(), "trocar por pronta");

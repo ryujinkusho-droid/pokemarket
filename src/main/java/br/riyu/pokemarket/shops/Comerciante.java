@@ -1,5 +1,6 @@
 package br.riyu.pokemarket.shops;
 
+import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.network.Sessoes;
 import br.riyu.pokemarket.registry.BlocoMercado;
 import br.riyu.pokemarket.registry.Funcao;
@@ -9,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
@@ -28,6 +30,7 @@ public class Comerciante extends PathfinderMob {
     private BlockPos balcao;
     private Vec3 posto;
     private UUID dono;
+    private UUID loja;
 
     public Comerciante(EntityType<? extends Comerciante> tipo, Level mundo) {
         super(tipo, mundo);
@@ -62,11 +65,21 @@ public class Comerciante extends PathfinderMob {
             setDeltaMovement(Vec3.ZERO);
             teleportTo(posto.x, posto.y, posto.z);
         }
-        if (tickCount % 20 == 0 && level().isLoaded(balcao) && !balcaoExiste()) dispensar();
+        if (tickCount % 20 == 0 && level().isLoaded(balcao) && (!balcaoExiste() || lojaAcabou())) dispensar();
     }
 
     private boolean balcaoExiste() {
         return level().getBlockState(balcao).getBlock() instanceof BlocoMercado b && b.funcao == Funcao.BALCAO;
+    }
+
+    /** Acompanha a loja do balcao. Se ela foi excluida e nenhuma outra assumiu o balcao, o trabalho acabou. */
+    private boolean lojaAcabou() {
+        MercadoData dados = MercadoData.de(((ServerLevel) level()).getServer());
+        Loja l = dados.lojaEm(level().dimension().location().toString(), balcao);
+        if (l == null) return loja != null && dados.loja(loja) == null;
+        loja = l.id();
+        dono = l.dono();
+        return false;
     }
 
     /** Vai embora e deixa o contrato, para poder contratar de novo. */
@@ -116,6 +129,7 @@ public class Comerciante extends PathfinderMob {
         super.addAdditionalSaveData(tag);
         if (balcao != null) tag.putLong("Balcao", balcao.asLong());
         if (dono != null) tag.putUUID("Dono", dono);
+        if (loja != null) tag.putUUID("Loja", loja);
         if (posto != null) {
             tag.putDouble("PostoX", posto.x);
             tag.putDouble("PostoY", posto.y);
@@ -128,6 +142,7 @@ public class Comerciante extends PathfinderMob {
         super.readAdditionalSaveData(tag);
         balcao = tag.contains("Balcao") ? BlockPos.of(tag.getLong("Balcao")) : null;
         dono = tag.hasUUID("Dono") ? tag.getUUID("Dono") : null;
+        loja = tag.hasUUID("Loja") ? tag.getUUID("Loja") : null;
         posto = tag.contains("PostoX")
                 ? new Vec3(tag.getDouble("PostoX"), tag.getDouble("PostoY"), tag.getDouble("PostoZ")) : null;
     }

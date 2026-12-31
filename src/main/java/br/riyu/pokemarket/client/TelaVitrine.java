@@ -1,6 +1,9 @@
 package br.riyu.pokemarket.client;
 
+import br.riyu.pokemarket.network.Aba;
+import br.riyu.pokemarket.network.AcaoPayload;
 import br.riyu.pokemarket.network.EstadoPayload.Linha;
+import br.riyu.pokemarket.network.Filtro;
 import br.riyu.pokemarket.network.VitrinePayloads;
 import br.riyu.pokemarket.shops.Vitrine;
 import java.util.ArrayList;
@@ -54,6 +57,14 @@ public class TelaVitrine extends Screen {
         campo.setValue(nome);
         campo.setResponder(s -> nome = s);
         addRenderableWidget(campo);
+
+        // Dono com mais de uma loja: clicar passa a vitrine para a proxima.
+        if (dados.podeTrocar()) {
+            addRenderableWidget(new Botao(x + 142, y + 21, w - 150, 15, Component.literal(font.plainSubstrByWidth(
+                    dados.loja(), w - 172) + " >"), false, b -> PacketDistributor.sendToServer(new AcaoPayload(
+                    UUID.randomUUID(), AcaoPayload.Tipo.TROCAR_LOJA_VITRINE, dados.vitrine(), 0, 0, 0, "", Aba.VITRINES,
+                    Filtro.INICIAL))));
+        }
 
         Botao antes = new Botao(x + 10, y + 134, 24, 16, Component.literal("<"), false, b -> mover(-1));
         Botao depois = new Botao(x + 36, y + 134, 24, 16, Component.literal(">"), false, b -> mover(1));
@@ -196,7 +207,9 @@ public class TelaVitrine extends Screen {
             g.drawString(font, preco, cx + (cw - font.width(preco)) / 2, cy + 27, Cores.OURO);
             if (i == foco) dica = l;
         }
-        g.drawString(font, Produto.texto("anuncios_da_loja"), x + 142, y + 26, Cores.SUAVE);
+        if (!dados.podeTrocar()) {
+            g.drawString(font, font.plainSubstrByWidth(dados.loja(), w - 152), x + 142, y + 26, Cores.OURO);
+        }
         if (dados.disponiveis().isEmpty()) {
             g.drawWordWrap(font, Produto.texto("vazio.loja"), x + 142, y + 60, w - 152, Cores.SUAVE);
         }

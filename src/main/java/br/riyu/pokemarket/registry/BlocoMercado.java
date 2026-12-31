@@ -3,10 +3,13 @@ package br.riyu.pokemarket.registry;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.network.Sessoes;
 import br.riyu.pokemarket.shops.Contratacao;
+import br.riyu.pokemarket.shops.Loja;
+import br.riyu.pokemarket.shops.Lojas;
 import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -70,7 +73,10 @@ public class BlocoMercado extends HorizontalDirectionalBlock implements EntityBl
     public void setPlacedBy(Level mundo, BlockPos pos, BlockState estado, LivingEntity quem, ItemStack item) {
         super.setPlacedBy(mundo, pos, estado, quem, item);
         if (funcao == Funcao.BALCAO && mundo instanceof ServerLevel sl && quem instanceof Player jogador) {
-            MercadoData.de(sl.getServer()).abrirLoja(jogador.getUUID(), sl.dimension().location().toString(), pos);
+            Loja loja = Lojas.balcaoColocado(MercadoData.de(sl.getServer()), jogador.getUUID(),
+                    sl.dimension().location().toString(), pos);
+            jogador.displayClientMessage(loja == null ? Component.translatable("pokemarket.msg.balcao_novo")
+                    : Component.translatable("pokemarket.msg.loja_reaberta", loja.nome()), false);
         }
     }
 

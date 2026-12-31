@@ -36,6 +36,10 @@ public record Vitrine(UUID id, UUID dono, UUID loja, String nome, String dimensa
         return new Vitrine(id, dono, novaLoja, nome, novaDimensao, novaPos, ativa, produtos);
     }
 
+    public Vitrine comDono(UUID novo) {
+        return new Vitrine(id, novo, loja, nome, dimensao, pos, ativa, produtos);
+    }
+
     public Vitrine com(String novoNome, boolean novaAtiva, List<UUID> novos) {
         return new Vitrine(id, dono, loja, novoNome, dimensao, pos, novaAtiva, novos);
     }

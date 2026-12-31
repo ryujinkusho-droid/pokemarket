@@ -7,26 +7,27 @@ import br.riyu.pokemarket.itemmarket.Ordem;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.Item;
 
 /**
  * Pesquisa do catalogo. O servidor nao sabe o idioma do jogador, entao o cliente manda tambem os numeros dos
  * itens cujo nome traduzido bate com o texto ("espada" acha minecraft:iron_sword).
- * "vendedor" vazio mostra a loja de todos.
+ * "loja" e o id de uma loja; vazio mostra todas.
  */
-public record Filtro(String busca, List<Integer> itens, String vendedor, Categoria categoria, Ordem ordem, int pagina,
+public record Filtro(String busca, List<Integer> itens, String loja, Categoria categoria, Ordem ordem, int pagina,
                      int porPagina) {
     public static final int MAX_BUSCA = 40;
     public static final int MAX_ITENS = 512;
     public static final Filtro INICIAL = new Filtro("", List.of(), "", Categoria.TODOS, Ordem.RECENTES, 0, 6);
 
-    public Filtro daLoja(String nome) {
-        return new Filtro(busca, itens, nome, categoria, ordem, pagina, porPagina);
+    public Filtro daLoja(UUID loja) {
+        return new Filtro(busca, itens, loja == null ? "" : loja.toString(), categoria, ordem, pagina, porPagina);
     }
 
-    public boolean aceita(AnuncioItem a, String nomeVendedor) {
-        if (!vendedor.isEmpty() && !vendedor.equalsIgnoreCase(nomeVendedor)) return false;
+    public boolean aceita(AnuncioItem a) {
+        if (!loja.isEmpty() && (a.loja() == null || !loja.equals(a.loja().toString()))) return false;
         if (categoria != Categoria.TODOS && a.categoria() != categoria) return false;
         String texto = busca.trim().toLowerCase(Locale.ROOT);
         if (a.ehPokemon()) return texto.isEmpty() || a.rotulo().toLowerCase(Locale.ROOT).contains(texto);
@@ -38,7 +39,7 @@ public record Filtro(String busca, List<Integer> itens, String vendedor, Categor
         b.writeUtf(busca, MAX_BUSCA);
         b.writeVarInt(Math.min(itens.size(), MAX_ITENS));
         for (int i = 0; i < itens.size() && i < MAX_ITENS; i++) b.writeVarInt(itens.get(i));
-        b.writeUtf(vendedor, MAX_BUSCA);
+        b.writeUtf(loja, MAX_BUSCA);
         b.writeEnum(categoria);
         b.writeEnum(ordem);
         b.writeVarInt(pagina);

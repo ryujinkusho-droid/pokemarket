@@ -7,6 +7,7 @@ import br.riyu.pokemarket.network.Sessoes;
 import br.riyu.pokemarket.network.VitrinePayloads;
 import br.riyu.pokemarket.transactions.Resultado;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,12 @@ public final class Vitrines {
         EDITANDO.remove(jogador);
     }
 
+    /** Dono, ou funcionario com permissao de vitrines na loja a que ela pertence. */
+    public static boolean podeMudar(ServerPlayer jogador, MercadoData dados, Vitrine v) {
+        Loja loja = v.loja() == null ? null : dados.loja(v.loja());
+        return loja == null ? Brasoes.podeEditar(jogador, v.dono()) : Permissao.VITRINES.tem(jogador, loja);
+    }
+
     // ---------- registro e limite ----------
 
     /** Vitrines guardadas contam para o limite, entao recolher uma nao abre espaco para passar dele. */
@@ -42,9 +49,11 @@ public final class Vitrines {
     public static Vitrine colocar(MercadoData dados, UUID dono, String dimensao, BlockPos pos, int maximo) {
         if (!podeColocar(dados, dono, maximo)) return null;
         List<Vitrine> minhas = dados.vitrinesDe(dono);
-        Vitrine v = minhas.stream().filter(x -> !x.colocada()).findFirst().orElseGet(() -> new Vitrine(
-                UUID.randomUUID(), dono, null, nomeLivre(minhas), "", null, true, Vitrine.SEM_PRODUTOS));
         Loja loja = dados.lojaPerto(dono, dimensao, pos);
+        // Prefere uma guardada que ja era desta loja.
+        Vitrine v = minhas.stream().filter(x -> !x.colocada()).min(Comparator.comparing(
+                x -> loja == null || !loja.id().equals(x.loja()))).orElseGet(() -> new Vitrine(
+                UUID.randomUUID(), dono, null, nomeLivre(minhas), "", null, true, Vitrine.SEM_PRODUTOS));
         v = v.em(loja == null ? null : loja.id(), dimensao, pos.immutable());
         dados.salvarVitrine(v);
         return v;
@@ -96,7 +105,7 @@ public final class Vitrines {
         List<AnuncioItem> lista = new ArrayList<>();
         for (int i = 0; i < Vitrine.LUGARES; i++) {
             AnuncioItem a = v == null || !v.ativa() ? null : dados.anuncio(v.produtos().get(i));
-            lista.add(a != null && permitido(v, a) && cabe(i, a) ? a : null);
+            lista.add(a != null && dados.aVenda(a) && permitido(v, a) && cabe(i, a) ? a : null);
         }
         return lista;
     }
@@ -120,7 +129,7 @@ public final class Vitrines {
     public static void configurar(ServerPlayer jogador, UUID id, BlockPos perto) {
         MercadoData dados = MercadoData.de(jogador.server);
         Vitrine v = dados.vitrine(id);
-        if (v == null || !Brasoes.podeEditar(jogador, v.dono())) {
+        if (v == null || !podeMudar(jogador, dados, v)) {
             avisar(jogador, "sem_permissao_loja");
             return;
         }
@@ -140,8 +149,35 @@ public final class Vitrines {
         UUID eu = jogador.getUUID();
         EDITANDO.put(jogador.getUUID(), new Edicao(id, Brasoes.dimensao(jogador), perto.immutable()));
         PacketDistributor.sendToPlayer(jogador, new VitrinePayloads.Configurar(id, v.nome(), v.ativa(), v.produtos(),
+                dados.loja(v.loja()).nome(), Brasoes.podeEditar(jogador, v.dono()) && proximaLoja(dados, v) != null,
                 dados.anuncios().stream().filter(a -> permitido(atual, a))
                         .map(a -> Sessoes.linha(dados, a, eu)).toList()));
+    }
+
+    /** Outra loja do mesmo dono, com balcao, na dimensao da vitrine. Null se so ha uma. */
+    private static Loja proximaLoja(MercadoData dados, Vitrine v) {
+        List<Loja> lojas = dados.lojasDe(v.dono()).stream().filter(l -> l.id().equals(v.loja())
+                || (l.pos() != null && !l.excluindo() && (!v.colocada() || l.dimensao().equals(v.dimensao())))).toList();
+        if (lojas.size() < 2) return null;
+        int atual = -1;
+        for (int i = 0; i < lojas.size(); i++) if (lojas.get(i).id().equals(v.loja())) atual = i;
+        return lojas.get((atual + 1) % lojas.size());
+    }
+
+    /** Muda a vitrine de loja. A selecao comeca vazia, porque uma loja nunca mostra produto de outra. */
+    public static void trocarLoja(ServerPlayer jogador, UUID id, BlockPos perto) {
+        MercadoData dados = MercadoData.de(jogador.server);
+        Vitrine v = dados.vitrine(id);
+        if (v == null || !Brasoes.podeEditar(jogador, v.dono()) || !podeMudar(jogador, dados, v)) {
+            avisar(jogador, "sem_permissao_loja");
+            return;
+        }
+        Loja nova = proximaLoja(dados, v);
+        if (nova == null) return;
+        v = v.em(nova.id(), v.dimensao(), v.pos()).com(v.nome(), v.ativa(), Vitrine.SEM_PRODUTOS);
+        dados.salvarVitrine(v);
+        atualizarBloco(jogador, dados, v);
+        configurar(jogador, id, perto);
     }
 
     public static void salvar(ServerPlayer jogador, VitrinePayloads.Salvar p) {
@@ -153,7 +189,7 @@ public final class Vitrines {
         }
         MercadoData dados = MercadoData.de(jogador.server);
         Vitrine v = dados.vitrine(p.vitrine());
-        if (v == null || !Brasoes.podeEditar(jogador, v.dono())) {
+        if (v == null || !podeMudar(jogador, dados, v)) {
             avisar(jogador, "sem_permissao_loja");
             return;
         }
@@ -163,7 +199,7 @@ public final class Vitrines {
 
     public static Resultado alternar(ServerPlayer jogador, MercadoData dados, UUID id) {
         Vitrine v = dados.vitrine(id);
-        if (v == null || !Brasoes.podeEditar(jogador, v.dono())) return Resultado.erro("sem_permissao_loja");
+        if (v == null || !podeMudar(jogador, dados, v)) return Resultado.erro("sem_permissao_loja");
         v = v.com(v.nome(), !v.ativa(), v.produtos());
         dados.salvarVitrine(v);
         atualizarBloco(jogador, dados, v);
@@ -173,7 +209,7 @@ public final class Vitrines {
     /** So da para apagar o registro de uma vitrine que nao esta no mundo. */
     public static Resultado excluir(ServerPlayer jogador, MercadoData dados, UUID id) {
         Vitrine v = dados.vitrine(id);
-        if (v == null || !Brasoes.podeEditar(jogador, v.dono())) return Resultado.erro("sem_permissao_loja");
+        if (v == null || !podeMudar(jogador, dados, v)) return Resultado.erro("sem_permissao_loja");
         if (v.colocada()) return Resultado.erro("vitrine_colocada");
         dados.excluirVitrine(id);
         return Resultado.sucesso("vitrine_excluida");

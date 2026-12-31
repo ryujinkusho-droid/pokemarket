@@ -53,8 +53,17 @@ public class PlacaBlockEntity extends BlockEntity {
 
     public void tick() {
         if (relogio++ % 20 != 0 || !(level instanceof ServerLevel sl)) return;
-        Loja l = loja == null ? null : MercadoData.de(sl.getServer()).loja(loja);
-        if (l != null) mostrar(l.brasao());
+        if (loja == null) return;
+        Loja l = MercadoData.de(sl.getServer()).loja(loja);
+        if (l == null) {
+            // Loja excluida: a placa fica vazia e pode ser ligada a outra com um clique.
+            loja = null;
+            setChanged();
+            mostrar("");
+            return;
+        }
+        if (!l.dono().equals(dono)) ligar(l.dono(), l);
+        mostrar(l.brasao());
     }
 
     private void mostrar(String novo) {

@@ -47,6 +47,7 @@ final class Produto {
         List<Component> linhas = new ArrayList<>();
         linhas.add(texto("disponivel", l.quantidade()));
         linhas.add(texto("estabelecimento", l.loja()));
+        if (!l.vendedor().isEmpty()) linhas.add(texto("vendedor", l.vendedor()));
         linhas.add(texto("categoria_e", categoria(l)));
         if (!l.pokemon()) {
             linhas.add(texto("raridade_e", texto("raridade." + l.item().getRarity().name().toLowerCase(Locale.ROOT))));

@@ -7,7 +7,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 /** Uma linha do livro-caixa. Comprador e vendedor ficam com o mesmo id de transacao. */
 public record Registro(UUID id, long momento, Tipo tipo, String outro, String item, int quantidade, long valor,
                        long taxa) {
-    public enum Tipo { COMPRA, VENDA, ENVIO, RECEBIMENTO, ADMIN }
+    public enum Tipo { COMPRA, VENDA, ENVIO, RECEBIMENTO, ADMIN, CRIACAO }
 
     public static Registro novo(UUID id, Tipo tipo, String outro, String item, int quantidade, long valor, long taxa) {
         return new Registro(id, System.currentTimeMillis(), tipo, outro, item, quantidade, valor, taxa);

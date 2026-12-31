@@ -1,5 +1,6 @@
 package br.riyu.pokemarket.shops;
 
+import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.registry.BlocoMercado;
 import br.riyu.pokemarket.registry.Registros;
 import java.util.List;
@@ -18,7 +19,8 @@ public final class Contratacao {
     private Contratacao() {}
 
     public static void usarContrato(ServerPlayer jogador, BlockPos balcao, BlockState estado, ItemStack contrato) {
-        String erro = contratar(jogador.serverLevel(), balcao, estado, jogador.getUUID());
+        Loja loja = MercadoData.de(jogador.server).lojaEm(Brasoes.dimensao(jogador), balcao);
+        String erro = loja == null ? "balcao_sem_loja" : !Brasoes.podeEditar(jogador, loja.dono()) ? "sem_permissao_loja" : contratar(jogador.serverLevel(), balcao, estado, jogador.getUUID());
         if (erro == null) contrato.consume(1, jogador);
         jogador.displayClientMessage(Component.translatable(
                 "pokemarket.msg." + (erro == null ? "contratado" : erro)), true);

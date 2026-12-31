@@ -39,6 +39,8 @@ public final class Brasoes {
         } else if (!podeEditar(jogador, loja.dono())) {
             jogador.displayClientMessage(Component.translatable("pokemarket.msg.loja_de_outro",
                     MercadoData.de(jogador.server).nome(loja.dono())), true);
+        } else if (loja.excluindo()) {
+            jogador.displayClientMessage(Component.translatable("pokemarket.msg.loja_encerrando"), true);
         } else {
             EDITANDO.put(jogador.getUUID(), new Edicao(loja.id(), dimensao(jogador), perto.immutable()));
             PacketDistributor.sendToPlayer(jogador,
@@ -59,11 +61,15 @@ public final class Brasoes {
         MercadoData dados = MercadoData.de(jogador.server);
         Loja loja = dados.loja(p.loja());
         Resultado r = loja == null || !podeEditar(jogador, loja.dono()) ? Resultado.erro("sem_permissao_loja")
-                : definir(dados, ImagensData.de(jogador.server), loja, p.pronta(), p.pontos(), Config.permitirPng());
+                : loja.excluindo() ? Resultado.erro("loja_encerrando") : definir(dados, ImagensData.de(jogador.server), loja, p.pronta(), p.pontos(), Config.permitirPng());
         jogador.displayClientMessage(Component.translatable("pokemarket.msg." + r.chave()), true);
         if (r.ok()) {
-            String nome = Loja.limparNome(p.nome(), Loja.MAX_NOME);
-            if (!nome.isEmpty()) dados.salvarLoja(dados.loja(p.loja()).comNome(nome));
+            String nome = Lojas.arrumarNome(p.nome());
+            if (!nome.equals(loja.nome())) {
+                String erro = Lojas.erroNome(dados, nome, loja.id());
+                if (erro == null) dados.salvarLoja(dados.loja(p.loja()).comNome(nome));
+                else jogador.displayClientMessage(Component.translatable("pokemarket.msg." + erro), true);
+            }
             PokeMarket.LOG.info("[pokemarket] {} mudou o brasao da loja {} para '{}'",
                     jogador.getGameProfile().getName(), p.loja(), dados.loja(p.loja()).brasao());
         }

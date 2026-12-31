@@ -8,6 +8,7 @@ import br.riyu.pokemarket.pokemonmarket.PokemonGuardado;
 import br.riyu.pokemarket.shops.Loja;
 import br.riyu.pokemarket.shops.Vitrine;
 import br.riyu.pokemarket.shops.Vitrines;
+import br.riyu.pokemarket.storage.Armazem;
 import br.riyu.pokemarket.transactions.Registro;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -38,16 +39,41 @@ public class MercadoData extends SavedData {
     /** Totais do livro-caixa, que continuam certos mesmo depois que o historico antigo e apagado. */
     public record Totais(long faturamento, long taxas, long vendas) {
         public static final Totais ZERO = new Totais(0, 0, 0);
+
+        Totais mais(Totais o) {
+            return new Totais(faturamento + o.faturamento, taxas + o.taxas, vendas + o.vendas);
+        }
+
+        CompoundTag salvar() {
+            CompoundTag t = new CompoundTag();
+            t.putLong("Faturamento", faturamento);
+            t.putLong("Taxas", taxas);
+            t.putLong("Vendas", vendas);
+            return t;
+        }
+
+        static Totais carregar(CompoundTag t) {
+            return new Totais(t.getLong("Faturamento"), t.getLong("Taxas"), t.getLong("Vendas"));
+        }
     }
+
+    private record Lugar(String dimensao, BlockPos pos) {}
 
     private final Carteiras carteiras = new Carteiras();
     private final Map<UUID, String> nomes = new HashMap<>();
     private final Map<UUID, AnuncioItem> anuncios = new LinkedHashMap<>();
+    /** Por loja. */
     private final Map<UUID, SimpleContainer> estoques = new HashMap<>();
+    /** Por jogador, de quem usou o estoque ate a 1.1 e ainda nao tem loja. Ver adotar. */
+    private final Map<UUID, SimpleContainer> estoquesAntigos = new HashMap<>();
     private final Map<UUID, List<ItemStack>> entregas = new HashMap<>();
     private final Map<UUID, Deque<Registro>> historicos = new HashMap<>();
+    /** Livro-caixa de cada loja. */
+    private final Map<UUID, Deque<Registro>> vendas = new HashMap<>();
     private final Map<UUID, Totais> totais = new HashMap<>();
     private final Map<UUID, Loja> lojas = new LinkedHashMap<>();
+    private final Map<UUID, Loja> encerradas = new LinkedHashMap<>();
+    private final Map<Lugar, UUID> balcoes = new HashMap<>();
     private final Map<UUID, Vitrine> vitrines = new LinkedHashMap<>();
     private final Map<UUID, List<PokemonGuardado>> pokemons = new HashMap<>();
     /** Anuncios de itens que nao existem mais (mod removido). Ficam guardados para voltar se o mod voltar. */
@@ -102,15 +128,19 @@ public class MercadoData extends SavedData {
         setDirty();
     }
 
-    /** O estoque pertence ao jogador, nao ao bloco: vende com o chunk descarregado e nao se perde ao quebrar. */
-    public SimpleContainer estoque(UUID jogador) {
-        return estoques.computeIfAbsent(jogador, k -> new SimpleContainer(TAMANHO_ESTOQUE) {
+    /** O estoque pertence a loja, nao ao bloco: vende com o chunk descarregado e nao se perde ao quebrar. */
+    public SimpleContainer estoque(UUID loja) {
+        return estoques.computeIfAbsent(loja, k -> novoEstoque());
+    }
+
+    private SimpleContainer novoEstoque() {
+        return new SimpleContainer(TAMANHO_ESTOQUE) {
             @Override
             public void setChanged() {
                 super.setChanged();
                 MercadoData.this.setDirty();
             }
-        });
+        };
     }
 
     public List<ItemStack> entregas(UUID jogador) {
@@ -125,24 +155,34 @@ public class MercadoData extends SavedData {
         setDirty();
     }
 
-    /** Mais recente primeiro. */
+    /** Movimentacoes da carteira do jogador, mais recente primeiro. As vendas ficam no livro da loja. */
     public List<Registro> historico(UUID jogador) {
         return List.copyOf(historicos.getOrDefault(jogador, new ArrayDeque<>()));
     }
 
-    public Totais totais(UUID jogador) {
-        return totais.getOrDefault(jogador, Totais.ZERO);
+    public List<Registro> vendas(UUID loja) {
+        return List.copyOf(vendas.getOrDefault(loja, new ArrayDeque<>()));
+    }
+
+    public Totais totais(UUID loja) {
+        return totais.getOrDefault(loja, Totais.ZERO);
     }
 
     public void registrar(UUID jogador, Registro r, Regras regras) {
-        Deque<Registro> d = historicos.computeIfAbsent(jogador, k -> new ArrayDeque<>());
+        anotar(historicos, jogador, r, regras.maxHistorico());
+    }
+
+    /** Venda de um anuncio sem loja (de versoes antigas) vai para o dono e entra na loja quando ele montar uma. */
+    public void registrarVenda(AnuncioItem a, Registro r, Regras regras) {
+        UUID livro = a.loja() != null ? a.loja() : a.vendedor();
+        anotar(a.loja() != null ? vendas : historicos, livro, r, regras.maxHistorico());
+        totais.put(livro, totais(livro).mais(new Totais(r.valor() + r.taxa(), r.taxa(), 1)));
+    }
+
+    private void anotar(Map<UUID, Deque<Registro>> onde, UUID chave, Registro r, int maximo) {
+        Deque<Registro> d = onde.computeIfAbsent(chave, k -> new ArrayDeque<>());
         d.addFirst(r);
-        while (d.size() > regras.maxHistorico()) d.removeLast();
-        if (r.tipo() == Registro.Tipo.VENDA) {
-            Totais t = totais(jogador);
-            totais.put(jogador, new Totais(t.faturamento() + r.valor() + r.taxa(), t.taxas() + r.taxa(),
-                    t.vendas() + 1));
-        }
+        while (d.size() > maximo) d.removeLast();
         setDirty();
     }
 
@@ -164,33 +204,90 @@ public class MercadoData extends SavedData {
         return null;
     }
 
-    /** Balcao colocado: reabre uma loja do dono que ficou sem balcao, com o mesmo brasao, ou cria uma nova. */
-    public Loja abrirLoja(UUID dono, String dimensao, BlockPos pos) {
-        Loja l = lojas.values().stream().filter(x -> x.pos() == null && x.dono().equals(dono)).findFirst()
-                .orElseGet(() -> new Loja(UUID.randomUUID(), dono, "Loja de " + nome(dono), "", null, "guilda"));
-        l = l.em(dimensao, pos.immutable());
-        salvarLoja(l);
-        // Anuncios feitos antes de o dono ter um balcao passam a ser desta loja.
+    /** Loja com este nome, sem diferenciar maiusculas. */
+    public Loja lojaChamada(String nome) {
+        return lojas.values().stream().filter(l -> l.nome().equalsIgnoreCase(nome)).findFirst().orElse(null);
+    }
+
+    /** Lojas ja excluidas, guardadas so para consulta. */
+    public Collection<Loja> encerradas() {
+        return Collections.unmodifiableCollection(encerradas.values());
+    }
+
+    /** Tira a loja das ativas. Vendas e totais continuam guardados com ela. */
+    public void arquivar(Loja encerrada) {
+        lojas.remove(encerrada.id());
+        estoques.remove(encerrada.id());
+        encerradas.put(encerrada.id(), encerrada);
+        setDirty();
+    }
+
+    /** Balcao sem loja: guarda quem o colocou, para mais ninguem usar. */
+    public void balcaoLivre(String dimensao, BlockPos pos, UUID dono) {
+        balcoes.put(new Lugar(dimensao, pos.immutable()), dono);
+        setDirty();
+    }
+
+    public void esquecerBalcao(String dimensao, BlockPos pos) {
+        balcoes.remove(new Lugar(dimensao, pos));
+        setDirty();
+    }
+
+    public UUID donoDoBalcao(String dimensao, BlockPos pos) {
+        return balcoes.get(new Lugar(dimensao, pos));
+    }
+
+    public List<AnuncioItem> anunciosDa(UUID loja) {
+        return anuncios.values().stream().filter(a -> loja.equals(a.loja())).toList();
+    }
+
+    public List<Vitrine> vitrinesDaLoja(UUID loja) {
+        return vitrines.values().stream().filter(v -> loja.equals(v.loja())).toList();
+    }
+
+    public List<Loja> lojasDe(UUID dono) {
+        return lojas.values().stream().filter(l -> l.dono().equals(dono)).toList();
+    }
+
+    /** Ate a 1.1, estoque, vendas e totais eram do jogador. Passam para a loja sem perder nem copiar nada. */
+    public void adotar(Loja l) {
+        UUID dono = l.dono();
         for (AnuncioItem a : List.copyOf(anuncios.values())) {
             if (a.loja() == null && a.vendedor().equals(dono)) salvarAnuncio(a.naLoja(l.id()));
         }
-        return l;
+        SimpleContainer antigo = estoquesAntigos.remove(dono);
+        if (antigo != null) {
+            for (ItemStack s : antigo.getItems()) {
+                if (!s.isEmpty()) entregar(dono, s, Armazem.guardar(estoque(l.id()), s, s.getCount()));
+            }
+        }
+        Totais t = totais.remove(dono);
+        if (t != null) totais.put(l.id(), totais(l.id()).mais(t));
+        Deque<Registro> meus = historicos.get(dono);
+        if (meus != null) {
+            Deque<Registro> livro = vendas.computeIfAbsent(l.id(), k -> new ArrayDeque<>());
+            for (Registro r : List.copyOf(meus)) if (r.tipo() == Registro.Tipo.VENDA) livro.addLast(r);
+            meus.removeIf(r -> r.tipo() == Registro.Tipo.VENDA);
+        }
+        setDirty();
+    }
+
+    /** Anuncio que pode aparecer e ser comprado agora. */
+    public boolean aVenda(AnuncioItem a) {
+        Loja l = a == null || a.loja() == null ? null : lojas.get(a.loja());
+        return a != null && (a.loja() == null || (l != null && l.aberta() && !l.excluindo()));
     }
 
     /** Balcao removido: a loja fica guardada para o dono montar em outro lugar. */
     public void fecharLoja(String dimensao, BlockPos pos) {
         Loja l = lojaEm(dimensao, pos);
         if (l != null) salvarLoja(l.em("", null));
+        esquecerBalcao(dimensao, pos);
     }
 
-    /** Loja em que um anuncio feito neste balcao entra: a do proprio balcao, uma por perto, ou qualquer uma dele. */
-    public UUID lojaPara(UUID vendedor, String dimensao, BlockPos balcao) {
-        Loja l = lojaEm(dimensao, balcao);
-        if (l == null || !l.dono().equals(vendedor)) l = lojaPerto(vendedor, dimensao, balcao);
-        if (l == null) {
-            l = lojas.values().stream().filter(x -> x.dono().equals(vendedor)).findFirst().orElse(null);
-        }
-        return l == null ? null : l.id();
+    public String nomeLoja(AnuncioItem a) {
+        Loja l = a.loja() == null ? null : lojas.get(a.loja());
+        return l == null ? nome(a.vendedor()) : l.nome();
     }
 
     public Vitrine vitrine(UUID id) {
@@ -235,11 +332,23 @@ public class MercadoData extends SavedData {
     public Loja lojaPerto(UUID dono, String dimensao, BlockPos pos) {
         Loja melhor = null;
         for (Loja l : lojas.values()) {
-            if (l.pos() == null || !l.dono().equals(dono) || !l.dimensao().equals(dimensao)) continue;
+            if (l.pos() == null || l.excluindo() || !l.dono().equals(dono) || !l.dimensao().equals(dimensao)) continue;
             double d = l.pos().distSqr(pos);
             if (d <= 32 * 32 && (melhor == null || d < melhor.pos().distSqr(pos))) melhor = l;
         }
         return melhor;
+    }
+
+    private static ListTag salvarRegistros(Deque<Registro> registros) {
+        ListTag lista = new ListTag();
+        if (registros != null) for (Registro r : registros) lista.add(r.salvar());
+        return lista;
+    }
+
+    private static Deque<Registro> carregarRegistros(ListTag lista) {
+        Deque<Registro> registros = new ArrayDeque<>();
+        for (int i = 0; i < lista.size(); i++) registros.addLast(Registro.carregar(lista.getCompound(i)));
+        return registros;
     }
 
     @Override
@@ -251,10 +360,8 @@ public class MercadoData extends SavedData {
             t.putUUID("Id", id);
             t.putString("Nome", nome(id));
             t.putLong("Saldo", saldo);
-            t.putLong("Faturamento", totais(id).faturamento());
-            t.putLong("Taxas", totais(id).taxas());
-            t.putLong("Vendas", totais(id).vendas());
-            SimpleContainer estoque = estoques.get(id);
+            t.merge(totais(id).salvar());
+            SimpleContainer estoque = estoquesAntigos.get(id);
             if (estoque != null) {
                 t.put("Estoque", ContainerHelper.saveAllItems(new CompoundTag(), estoque.getItems(), registros));
             }
@@ -269,9 +376,7 @@ public class MercadoData extends SavedData {
                 guardados.add(g);
             }
             t.put("Pokemons", guardados);
-            ListTag historico = new ListTag();
-            for (Registro r : historicos.getOrDefault(id, new ArrayDeque<>())) historico.add(r.salvar());
-            t.put("Historico", historico);
+            t.put("Historico", salvarRegistros(historicos.get(id)));
             jogadores.add(t);
         });
         tag.put("Jogadores", jogadores);
@@ -295,8 +400,31 @@ public class MercadoData extends SavedData {
         for (CompoundTag o : orfaos) lista.add(o.copy());
         tag.put("Anuncios", lista);
         ListTag lojasTag = new ListTag();
-        for (Loja l : lojas.values()) lojasTag.add(l.salvar());
+        for (Loja l : lojas.values()) {
+            CompoundTag t = l.salvar();
+            t.put("Estoque", ContainerHelper.saveAllItems(new CompoundTag(), estoque(l.id()).getItems(), registros));
+            t.put("Totais", totais(l.id()).salvar());
+            t.put("Vendas", salvarRegistros(vendas.get(l.id())));
+            lojasTag.add(t);
+        }
         tag.put("Lojas", lojasTag);
+        ListTag arquivo = new ListTag();
+        for (Loja l : encerradas.values()) {
+            CompoundTag t = l.salvar();
+            t.put("Totais", totais(l.id()).salvar());
+            t.put("Vendas", salvarRegistros(vendas.get(l.id())));
+            arquivo.add(t);
+        }
+        tag.put("Encerradas", arquivo);
+        ListTag livres = new ListTag();
+        balcoes.forEach((lugar, dono) -> {
+            CompoundTag t = new CompoundTag();
+            t.putString("Dimensao", lugar.dimensao());
+            t.putLong("Pos", lugar.pos().asLong());
+            t.putUUID("Dono", dono);
+            livres.add(t);
+        });
+        tag.put("Balcoes", livres);
         ListTag vitrinesTag = new ListTag();
         for (Vitrine v : vitrines.values()) vitrinesTag.add(v.salvar());
         tag.put("Vitrines", vitrinesTag);
@@ -311,9 +439,12 @@ public class MercadoData extends SavedData {
             UUID id = t.getUUID("Id");
             d.nomes.put(id, t.getString("Nome"));
             d.carteiras.definir(id, t.getLong("Saldo"));
-            d.totais.put(id, new Totais(t.getLong("Faturamento"), t.getLong("Taxas"), t.getLong("Vendas")));
+            Totais antigos = Totais.carregar(t);
+            if (!antigos.equals(Totais.ZERO)) d.totais.put(id, antigos);
             if (t.contains("Estoque")) {
-                ContainerHelper.loadAllItems(t.getCompound("Estoque"), d.estoque(id).getItems(), registros);
+                SimpleContainer antigo = d.novoEstoque();
+                ContainerHelper.loadAllItems(t.getCompound("Estoque"), antigo.getItems(), registros);
+                d.estoquesAntigos.put(id, antigo);
             }
             ListTag fila = t.getList("Entregas", Tag.TAG_COMPOUND);
             for (int j = 0; j < fila.size(); j++) {
@@ -325,10 +456,7 @@ public class MercadoData extends SavedData {
                 CompoundTag g = guardados.getCompound(j);
                 d.pokemons(id).add(new PokemonGuardado(g.getCompound("Dados"), g.getString("Especie")));
             }
-            ListTag historico = t.getList("Historico", Tag.TAG_COMPOUND);
-            Deque<Registro> h = new ArrayDeque<>();
-            for (int j = 0; j < historico.size(); j++) h.addLast(Registro.carregar(historico.getCompound(j)));
-            d.historicos.put(id, h);
+            d.historicos.put(id, carregarRegistros(t.getList("Historico", Tag.TAG_COMPOUND)));
         }
         ListTag lista = tag.getList("Anuncios", Tag.TAG_COMPOUND);
         for (int i = 0; i < lista.size(); i++) {
@@ -346,11 +474,39 @@ public class MercadoData extends SavedData {
         }
         ListTag lojasTag = tag.getList("Lojas", Tag.TAG_COMPOUND);
         for (int i = 0; i < lojasTag.size(); i++) {
-            Loja l = Loja.carregar(lojasTag.getCompound(i));
+            CompoundTag t = lojasTag.getCompound(i);
+            Loja l = Loja.carregar(t);
             // Lojas da 1.0.2 ainda nao tinham nome.
             if (l.nome().isEmpty()) l = l.comNome("Loja de " + d.nome(l.dono()));
+            // Ate a 1.2 duas lojas podiam ter o mesmo nome.
+            String nome = l.nome();
+            for (int n = 2; d.lojaChamada(l.nome()) != null; n++) l = l.comNome(nome + " " + n);
             d.lojas.put(l.id(), l);
+            ContainerHelper.loadAllItems(t.getCompound("Estoque"), d.estoque(l.id()).getItems(), registros);
+            d.totais.put(l.id(), Totais.carregar(t.getCompound("Totais")));
+            d.vendas.put(l.id(), carregarRegistros(t.getList("Vendas", Tag.TAG_COMPOUND)));
         }
+        ListTag arquivo = tag.getList("Encerradas", Tag.TAG_COMPOUND);
+        for (int i = 0; i < arquivo.size(); i++) {
+            CompoundTag t = arquivo.getCompound(i);
+            Loja l = Loja.carregar(t);
+            d.encerradas.put(l.id(), l);
+            d.totais.put(l.id(), Totais.carregar(t.getCompound("Totais")));
+            d.vendas.put(l.id(), carregarRegistros(t.getList("Vendas", Tag.TAG_COMPOUND)));
+        }
+        ListTag livres = tag.getList("Balcoes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < livres.size(); i++) {
+            CompoundTag t = livres.getCompound(i);
+            d.balcoes.put(new Lugar(t.getString("Dimensao"), BlockPos.of(t.getLong("Pos"))), t.getUUID("Dono"));
+        }
+        // Anuncio de um mod que voltou depois que a loja ja tinha sido excluida: devolve ao dono.
+        for (AnuncioItem a : List.copyOf(d.anuncios.values())) {
+            if (a.loja() == null || d.lojas.containsKey(a.loja())) continue;
+            d.anuncios.remove(a.id());
+            d.entregarAnuncio(a.vendedor(), a, a.quantidade());
+        }
+        // Mundo da 1.1: a primeira loja de cada dono recebe o que era dele.
+        for (Loja l : List.copyOf(d.lojas.values())) d.adotar(l);
         ListTag vitrinesTag = tag.getList("Vitrines", Tag.TAG_COMPOUND);
         for (int i = 0; i < vitrinesTag.size(); i++) {
             Vitrine v = Vitrine.carregar(vitrinesTag.getCompound(i));

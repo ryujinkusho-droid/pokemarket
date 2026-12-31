@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Produto reservado para venda, que ja saiu do estoque ou do time do vendedor.
  *
+ * @param vendedor dono da loja, que recebe o dinheiro
  * @param loja    estabelecimento em que foi anunciado, ou null se o vendedor nao tem balcao
  * @param modelo  item vendido (sempre 1 unidade) ou, para Pokemon, so a imagem dele
  * @param pokemon dados completos do Pokemon, ou null se for um item
@@ -35,6 +36,14 @@ public record AnuncioItem(UUID id, UUID vendedor, UUID loja, ItemStack modelo, i
 
     public AnuncioItem comQuantidade(int nova) {
         return new AnuncioItem(id, vendedor, loja, modelo, nova, precoUnitario, criadoEm, pokemon, rotulo);
+    }
+
+    public AnuncioItem comPreco(long novo) {
+        return new AnuncioItem(id, vendedor, loja, modelo, quantidade, novo, criadoEm, pokemon, rotulo);
+    }
+
+    public AnuncioItem deVendedor(UUID novo) {
+        return new AnuncioItem(id, novo, loja, modelo, quantidade, precoUnitario, criadoEm, pokemon, rotulo);
     }
 
     public AnuncioItem naLoja(UUID nova) {

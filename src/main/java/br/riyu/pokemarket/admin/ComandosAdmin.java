@@ -7,9 +7,13 @@ import br.riyu.pokemarket.data.ImagensData;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.shops.Brasoes;
 import br.riyu.pokemarket.shops.Loja;
+import br.riyu.pokemarket.shops.Lojas;
 import br.riyu.pokemarket.transactions.Registro;
+import br.riyu.pokemarket.transactions.Resultado;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.List;
@@ -20,7 +24,7 @@ import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-/** /pokemarket saldo|adicionar|remover|removerbrasao. Exige permissao de operador (nivel 2). */
+/** /pokemarket saldo|adicionar|remover|removerbrasao|loja. Exige permissao de operador (nivel 2). */
 public final class ComandosAdmin {
     private ComandosAdmin() {}
 
@@ -29,6 +33,11 @@ public final class ComandosAdmin {
                 .then(Commands.literal("removerbrasao")
                         .then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                                 .executes(ComandosAdmin::removerBrasao)))
+                .then(Commands.literal("loja")
+                        .then(Commands.literal("listar")
+                                .then(Commands.argument("jogador", GameProfileArgument.gameProfile())
+                                        .executes(ComandosAdmin::listarLojas)))
+                        .then(comNome("excluir")).then(comNome("cancelarexclusao")).then(comNome("encerrar")))
                 .then(Commands.literal("saldo").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                         .executes(ctx -> executar(ctx, 0))))
                 .then(Commands.literal("adicionar").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
@@ -37,6 +46,58 @@ public final class ComandosAdmin {
                 .then(Commands.literal("remover").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                         .then(Commands.argument("valor", LongArgumentType.longArg(1, 1_000_000_000_000L))
                                 .executes(ctx -> executar(ctx, -1))))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> comNome(String acao) {
+        return Commands.literal(acao).then(Commands.argument("nome", StringArgumentType.greedyString())
+                .executes(ctx -> mudarLoja(ctx, acao)));
+    }
+
+    /** "excluir" respeita o prazo de seguranca; "encerrar" conclui na hora. Os dois devolvem tudo ao dono. */
+    private static int mudarLoja(CommandContext<CommandSourceStack> ctx, String acao) {
+        CommandSourceStack fonte = ctx.getSource();
+        MercadoData dados = MercadoData.de(fonte.getServer());
+        Loja l = dados.lojaChamada(StringArgumentType.getString(ctx, "nome").strip());
+        if (l == null) {
+            fonte.sendFailure(Component.translatable("pokemarket.msg.loja_sumiu"));
+            return 0;
+        }
+        Resultado r = switch (acao) {
+            case "excluir" -> Lojas.pedirExclusao(dados, l, l.nome(),
+                    System.currentTimeMillis() + Config.limites().horas() * 3_600_000L);
+            case "cancelarexclusao" -> Lojas.cancelarExclusao(dados, l);
+            default -> {
+                Lojas.encerrar(dados, ImagensData.de(fonte.getServer()), l);
+                yield Resultado.sucesso("loja_foi_encerrada");
+            }
+        };
+        PokeMarket.LOG.info("[pokemarket] admin {} usou '{}' na loja '{}' ({}): {}", fonte.getTextName(), acao, l.nome(),
+                l.id(), r.chave());
+        Component texto = Component.translatable("pokemarket.msg." + r.chave());
+        if (r.ok()) fonte.sendSuccess(() -> texto, true);
+        else fonte.sendFailure(texto);
+        return r.ok() ? 1 : 0;
+    }
+
+    private static int listarLojas(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        MercadoData dados = MercadoData.de(ctx.getSource().getServer());
+        int n = 0;
+        for (GameProfile perfil : GameProfileArgument.getGameProfiles(ctx, "jogador")) {
+            for (Loja l : dados.lojasDe(perfil.getId())) {
+                String onde = l.pos() == null ? "-" : l.pos().toShortString();
+                ctx.getSource().sendSuccess(() -> Component.translatable("pokemarket.cmd.loja", l.nome(), onde,
+                        dados.anunciosDa(l.id()).size(), dados.totais(l.id()).vendas()), false);
+                n++;
+            }
+            for (Loja l : dados.encerradas()) {
+                if (!l.dono().equals(perfil.getId())) continue;
+                ctx.getSource().sendSuccess(() -> Component.translatable("pokemarket.cmd.loja_encerrada", l.nome(),
+                        dados.totais(l.id()).vendas(), dados.totais(l.id()).faturamento()), false);
+                n++;
+            }
+        }
+        if (n == 0) ctx.getSource().sendFailure(Component.translatable("pokemarket.cmd.sem_lojas"));
+        return n;
     }
 
     /** Tira a imagem de todas as lojas do jogador, para quando alguem usa algo improprio. */
