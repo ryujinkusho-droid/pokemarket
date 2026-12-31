@@ -15,5 +15,6 @@ public final class ClienteEventos {
     public static void desenhistas(EntityRenderersEvent.RegisterRenderers evento) {
         evento.registerEntityRenderer(Registros.COMERCIANTE.get(), ComercianteRenderer::new);
         evento.registerBlockEntityRenderer(Registros.MOSTRUARIO.get(), MostruarioRenderer::new);
+        evento.registerBlockEntityRenderer(Registros.PLACA_BE.get(), PlacaRenderer::new);
     }
 }

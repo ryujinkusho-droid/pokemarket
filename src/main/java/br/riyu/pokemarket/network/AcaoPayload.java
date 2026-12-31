@@ -10,15 +10,16 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * Pedido do jogador. E so um pedido: preco, estoque, saldo e distancia sao conferidos no servidor.
  *
  * @param requisicao id unico do clique, para nunca executar duas vezes
- * @param alvo       anuncio (COMPRAR e CANCELAR)
+ * @param alvo       anuncio, Pokemon ou vitrine, conforme o pedido
  * @param numero     quantidade (COMPRAR e ANUNCIAR)
- * @param slot       posicao no estoque (ANUNCIAR)
+ * @param slot       posicao no estoque ou no time
  * @param valor      preco visto, preco pedido ou valor enviado
  * @param texto      id do item (ANUNCIAR) ou nome do jogador (TRANSFERIR)
  */
 public record AcaoPayload(UUID requisicao, Tipo tipo, UUID alvo, int numero, int slot, long valor, String texto,
                           Aba aba, Filtro filtro) implements CustomPacketPayload {
-    public enum Tipo { CONSULTAR, COMPRAR, ANUNCIAR, CANCELAR, TRANSFERIR, ABRIR_ESTOQUE }
+    public enum Tipo { CONSULTAR, COMPRAR, ANUNCIAR, CANCELAR, TRANSFERIR, ABRIR_ESTOQUE, ABRIR_BRASAO,
+        ANUNCIAR_POKEMON, VER_ANUNCIO, VER_VITRINE, CONFIGURAR_VITRINE, ALTERNAR_VITRINE, EXCLUIR_VITRINE }
 
     public static final UUID SEM_ALVO = new UUID(0, 0);
     public static final Type<AcaoPayload> TYPE = new Type<>(PokeMarket.id("acao"));

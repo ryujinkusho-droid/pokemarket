@@ -24,15 +24,17 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Vitrine e Quadro. Mostram anuncios que ja existem no mercado; nenhum item fica guardado aqui, entao quebrar
- * o bloco nao perde nada.
+ * Vitrine e Quadro. O quadro mostra sozinho os anuncios mais novos; a vitrine mostra os anuncios que o dono
+ * escolheu no registro dela (ver Vitrine). Nenhum item real fica guardado aqui, entao quebrar o bloco nao perde nem cria nada.
  */
 public class MostruarioBlockEntity extends BlockEntity {
-    /** Um produto em exposicao. "anuncio" serve so para saber quando a lista mudou. */
+    /** Um produto em exposicao. Item vazio e um lugar sem produto. */
     public record Exposto(UUID anuncio, ItemStack item, int quantidade, long preco) {}
 
+    private static final UUID SEM_ANUNCIO = new UUID(0, 0);
     private static final int INTERVALO = 40;
 
+    private UUID vitrine;
     private UUID dono;
     private String nomeDono = "";
     private List<Exposto> expostos = List.of();
@@ -52,6 +54,39 @@ public class MostruarioBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    public UUID dono() {
+        return dono;
+    }
+
+    /** Id do registro desta vitrine, ou null se ela ainda nao foi registrada. */
+    public UUID vitrine() {
+        return vitrine;
+    }
+
+    /** O registro desta vitrine, ou null se ele nao existe ou pertence a outro lugar. */
+    public Vitrine registro(MercadoData dados) {
+        Vitrine v = dados.vitrine(vitrine);
+        return v != null && level != null && v.fica(level.dimension().location().toString(), getBlockPos()) ? v : null;
+    }
+
+    /** Garante que esta vitrine tem um registro. False se o dono ja esta no limite. */
+    public boolean registrar() {
+        if (!(level instanceof ServerLevel sl) || dono == null) return false;
+        MercadoData dados = MercadoData.de(sl.getServer());
+        if (registro(dados) != null) return true;
+        Vitrine v = Vitrines.colocar(dados, dono, sl.dimension().location().toString(), getBlockPos(),
+                Vitrines.maximo());
+        if (v == null) return false;
+        ligar(v);
+        return true;
+    }
+
+    public void ligar(Vitrine v) {
+        vitrine = v.id();
+        relogio = 0;
+        setChanged();
+    }
+
     /** Vazio quando mostra os anuncios de todos. */
     public String nomeDono() {
         return nomeDono;
@@ -66,11 +101,21 @@ public class MostruarioBlockEntity extends BlockEntity {
     }
 
     public void atualizar(MercadoData dados) {
-        List<Exposto> novos = dados.anuncios().stream().filter(a -> dono == null || a.vendedor().equals(dono))
-                .sorted(Ordem.RECENTES.comparador).limit(quadro() ? 4 : 3).map(MostruarioBlockEntity::expor).toList();
+        List<Exposto> novos = quadro() ? maisNovos(dados) : daVitrine(dados);
         if (iguais(novos, expostos)) return;
         expostos = novos;
         if (level != null) level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    private static List<Exposto> maisNovos(MercadoData dados) {
+        return dados.anuncios().stream().sorted(Ordem.RECENTES.comparador).limit(4)
+                .map(MostruarioBlockEntity::expor).toList();
+    }
+
+    /** Sempre 6 posicoes, para cada produto ficar no lugar escolhido. */
+    private List<Exposto> daVitrine(MercadoData dados) {
+        return Vitrines.visiveis(dados, registro(dados)).stream().map(a -> a == null
+                ? new Exposto(SEM_ANUNCIO, ItemStack.EMPTY, 0, 0) : expor(a)).toList();
     }
 
     private static Exposto expor(AnuncioItem a) {
@@ -80,7 +125,9 @@ public class MostruarioBlockEntity extends BlockEntity {
     private static boolean iguais(List<Exposto> a, List<Exposto> b) {
         if (a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
-            if (!a.get(i).anuncio().equals(b.get(i).anuncio()) || a.get(i).quantidade() != b.get(i).quantidade()) {
+            if (!a.get(i).anuncio().equals(b.get(i).anuncio()) || a.get(i).quantidade() != b.get(i).quantidade()
+                    || a.get(i).preco() != b.get(i).preco()
+                    || !ItemStack.matches(a.get(i).item(), b.get(i).item())) {
                 return false;
             }
         }
@@ -92,6 +139,7 @@ public class MostruarioBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registros);
         if (dono != null) tag.putUUID("Dono", dono);
         tag.putString("NomeDono", nomeDono);
+        if (vitrine != null) tag.putUUID("Vitrine", vitrine);
     }
 
     @Override
@@ -99,6 +147,7 @@ public class MostruarioBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registros);
         dono = tag.hasUUID("Dono") ? tag.getUUID("Dono") : null;
         nomeDono = tag.getString("NomeDono");
+        vitrine = tag.hasUUID("Vitrine") ? tag.getUUID("Vitrine") : null;
         List<Exposto> lidos = new ArrayList<>();
         ListTag lista = tag.getList("Expostos", Tag.TAG_COMPOUND);
         for (int i = 0; i < lista.size(); i++) {

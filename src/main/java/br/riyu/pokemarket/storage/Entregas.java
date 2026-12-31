@@ -1,6 +1,7 @@
 package br.riyu.pokemarket.storage;
 
 import br.riyu.pokemarket.data.MercadoData;
+import br.riyu.pokemarket.pokemonmarket.MercadoPokemon;
 import java.util.Iterator;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
@@ -10,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 public final class Entregas {
     private Entregas() {}
 
-    /** Passa para o inventario o que couber. O resto continua esperando na Caixa de Entregas. */
+    /** Entrega itens no inventario e Pokemon no time ou no PC. O resto continua na Caixa de Entregas. */
     public static int retirar(MercadoData dados, ServerPlayer jogador) {
         List<ItemStack> fila = dados.entregas(jogador.getUUID());
         int entregues = 0;
@@ -23,6 +24,6 @@ public final class Entregas {
             else break;
         }
         if (entregues > 0) dados.setDirty();
-        return entregues;
+        return entregues + MercadoPokemon.entregarPendentes(dados, jogador);
     }
 }

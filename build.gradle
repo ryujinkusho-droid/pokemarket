@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.141'
 }
 
-version = '1.0.1'
+version = '1.1.0'
 group = 'br.riyu.pokemarket'
 base { archivesName = 'pokemarket-1.21.1-neoforge' }
 
@@ -22,6 +22,20 @@ neoForge {
     mods {
         pokemarket { sourceSet sourceSets.main }
     }
+}
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    // Cobblemon 1.8.3 (NeoForge). So para compilar: no jogo ele e opcional.
+    compileOnly 'maven.modrinth:MdwFAVRL:Gt09DDui'
+    compileOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.0.0'
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

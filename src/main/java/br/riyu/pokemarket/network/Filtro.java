@@ -27,8 +27,9 @@ public record Filtro(String busca, List<Integer> itens, String vendedor, Categor
 
     public boolean aceita(AnuncioItem a, String nomeVendedor) {
         if (!vendedor.isEmpty() && !vendedor.equalsIgnoreCase(nomeVendedor)) return false;
-        if (categoria != Categoria.TODOS && Categoria.de(a.modelo()) != categoria) return false;
+        if (categoria != Categoria.TODOS && a.categoria() != categoria) return false;
         String texto = busca.trim().toLowerCase(Locale.ROOT);
+        if (a.ehPokemon()) return texto.isEmpty() || a.rotulo().toLowerCase(Locale.ROOT).contains(texto);
         return texto.isEmpty() || itens.contains(Item.getId(a.modelo().getItem()))
                 || MercadoItens.idDe(a.modelo()).contains(texto);
     }

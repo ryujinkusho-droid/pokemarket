@@ -10,7 +10,7 @@ import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwordItem;
 
 public enum Categoria {
-    TODOS, BLOCOS, FERRAMENTAS, COMBATE, COMIDA, COBBLEMON, OUTROS;
+    TODOS, BLOCOS, FERRAMENTAS, COMBATE, COMIDA, POKEMON, COBBLEMON, OUTROS;
 
     public static Categoria de(ItemStack s) {
         if (BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals("cobblemon")) return COBBLEMON;

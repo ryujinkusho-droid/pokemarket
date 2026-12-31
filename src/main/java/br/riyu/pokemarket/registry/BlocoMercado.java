@@ -1,11 +1,13 @@
 package br.riyu.pokemarket.registry;
 
+import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.network.Sessoes;
 import br.riyu.pokemarket.shops.Contratacao;
 import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -67,11 +69,17 @@ public class BlocoMercado extends HorizontalDirectionalBlock implements EntityBl
     @Override
     public void setPlacedBy(Level mundo, BlockPos pos, BlockState estado, LivingEntity quem, ItemStack item) {
         super.setPlacedBy(mundo, pos, estado, quem, item);
-        // A vitrine expoe os produtos de quem a colocou; o quadro mostra os de todos.
-        if (!mundo.isClientSide && funcao == Funcao.VITRINE && quem instanceof Player jogador
-                && mundo.getBlockEntity(pos) instanceof MostruarioBlockEntity mostruario) {
-            mostruario.definirDono(jogador.getUUID(), jogador.getGameProfile().getName());
+        if (funcao == Funcao.BALCAO && mundo instanceof ServerLevel sl && quem instanceof Player jogador) {
+            MercadoData.de(sl.getServer()).abrirLoja(jogador.getUUID(), sl.dimension().location().toString(), pos);
         }
+    }
+
+    @Override
+    protected void onRemove(BlockState estado, Level mundo, BlockPos pos, BlockState novo, boolean movido) {
+        if (funcao == Funcao.BALCAO && !novo.is(this) && mundo instanceof ServerLevel sl) {
+            MercadoData.de(sl.getServer()).fecharLoja(sl.dimension().location().toString(), pos);
+        }
+        super.onRemove(estado, mundo, pos, novo, movido);
     }
 
     @Override

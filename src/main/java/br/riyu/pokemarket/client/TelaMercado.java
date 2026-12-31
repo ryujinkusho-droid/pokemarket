@@ -59,6 +59,11 @@ public class TelaMercado extends Screen {
         this.estado = estado;
         this.aba = estado.aba();
         this.loja = estado.loja();
+        this.comprando = primeiro(estado.destaque());
+    }
+
+    private static Linha primeiro(List<Linha> linhas) {
+        return linhas.isEmpty() ? null : linhas.get(0);
     }
 
     void atualizar(EstadoPayload novo) {
@@ -75,9 +80,8 @@ public class TelaMercado extends Screen {
             quantidade = "1";
             preco = "";
             valor = "";
-        } else if (comprando != null) {
-            UUID id = comprando.id();
-            comprando = novo.catalogo().stream().filter(l -> l.id().equals(id)).findFirst().orElse(null);
+        } else if (comprando != null || novo.abrir()) {
+            comprando = primeiro(novo.destaque());
         }
         boolean digitando = campoBusca != null && getFocused() == campoBusca;
         rebuildWidgets();
@@ -112,6 +116,7 @@ public class TelaMercado extends Screen {
             case ANUNCIOS -> montarAnuncios();
             case CARTEIRA -> montarCarteira();
             case LIVRO -> montarRolagem(estado.historico().size(), linhasVisiveis(12, 26));
+            case VITRINES -> montarVitrines();
         }
     }
 
@@ -182,11 +187,18 @@ public class TelaMercado extends Screen {
 
     private void montarVenda() {
         int cy = base - 40;
-        campo(x + 70, cy, 60, quantidade, 4, "quantidade", s -> quantidade = s).setFilter(TelaMercado::numero);
+        EditBox campoQuantidade = campo(x + 70, cy, 60, quantidade, 4, "quantidade", s -> quantidade = s);
+        campoQuantidade.setFilter(TelaMercado::numero);
+        campoQuantidade.setEditable(vendendo == null || !vendendo.ehPokemon());
         campo(x + 180, cy, 80, preco, 10, "preco", s -> preco = s).setFilter(TelaMercado::numero);
-        Botao anunciar = new Botao(x + w - 90, cy, 84, 16, texto("botao.anunciar"), false, b ->
+        Botao anunciar = new Botao(x + w - 90, cy, 84, 16, texto("botao.anunciar"), false, b -> {
+            if (vendendo.ehPokemon()) {
+                pedir(AcaoPayload.Tipo.ANUNCIAR_POKEMON, vendendo.pokemon(), 1, vendendo.slot(), ler(preco), "");
+            } else {
                 pedir(AcaoPayload.Tipo.ANUNCIAR, AcaoPayload.SEM_ALVO, (int) ler(quantidade), vendendo.slot(),
-                        ler(preco), MercadoItens.idDe(vendendo.item())));
+                        ler(preco), MercadoItens.idDe(vendendo.item()));
+            }
+        });
         anunciar.active = vendendo != null;
         addRenderableWidget(anunciar);
         addRenderableWidget(new Botao(x + w - 110, base - 59, 104, 16, texto("botao.estoque"), false, b ->
@@ -196,10 +208,26 @@ public class TelaMercado extends Screen {
     private void montarAnuncios() {
         int visiveis = linhasVisiveis(ALTURA_LINHA, 18);
         montarRolagem(estado.meus().size(), visiveis);
+        addRenderableWidget(new Botao(x + 6, base - 15, 90, 14, texto("botao.brasao"), false, b ->
+                pedir(AcaoPayload.Tipo.ABRIR_BRASAO, AcaoPayload.SEM_ALVO, 0, 0, 0, "")));
         for (int i = 0; i < visiveis && i + rolagem < estado.meus().size(); i++) {
             Linha l = estado.meus().get(i + rolagem);
             addRenderableWidget(new Botao(x + w - 72, linhaY(i, 0) + 3, 62, 14, texto("botao.cancelar"), false, b ->
                     pedir(AcaoPayload.Tipo.CANCELAR, l.id(), 0, 0, 0, "")));
+        }
+    }
+
+    private void montarVitrines() {
+        int visiveis = linhasVisiveis(ALTURA_LINHA, 32);
+        montarRolagem(estado.vitrines().size(), visiveis);
+        for (int i = 0; i < visiveis && i + rolagem < estado.vitrines().size(); i++) {
+            EstadoPayload.LinhaVitrine v = estado.vitrines().get(i + rolagem);
+            int ly = linhaY(i, 13) + 3;
+            addRenderableWidget(new Botao(x + w - 72, ly, 62, 14, texto("botao.configurar"), false, b ->
+                    pedir(AcaoPayload.Tipo.CONFIGURAR_VITRINE, v.id(), 0, 0, 0, "")));
+            addRenderableWidget(new Botao(x + w - 132, ly, 58, 14, texto(!v.colocada() ? "botao.excluir"
+                    : v.ativa() ? "botao.desativar" : "botao.ativar"), false, b -> pedir(v.colocada()
+                    ? AcaoPayload.Tipo.ALTERNAR_VITRINE : AcaoPayload.Tipo.EXCLUIR_VITRINE, v.id(), 0, 0, 0, "")));
         }
     }
 
@@ -256,7 +284,7 @@ public class TelaMercado extends Screen {
 
     private void consultar() {
         esperaBusca = -1;
-        pedir(AcaoPayload.Tipo.CONSULTAR, AcaoPayload.SEM_ALVO, 0, 0, 0, "");
+        pedir(AcaoPayload.Tipo.CONSULTAR, comprando == null ? AcaoPayload.SEM_ALVO : comprando.id(), 0, 0, 0, "");
     }
 
     /** O id so muda quando a resposta chega: apertar o botao varias vezes conta como um pedido. */
@@ -283,7 +311,7 @@ public class TelaMercado extends Screen {
     @Override
     public void tick() {
         // A primeira pagina vem com um tamanho padrao; pede de novo no tamanho desta janela.
-        if (primeiraConsulta) {
+        if (primeiraConsulta && estado.resultado().chave().isEmpty()) {
             primeiraConsulta = false;
             consultar();
         }
@@ -336,6 +364,7 @@ public class TelaMercado extends Screen {
             case ANUNCIOS -> desenharAnuncios(g, mx, my);
             case CARTEIRA -> desenharCarteira(g);
             case LIVRO -> desenharLivro(g);
+            case VITRINES -> desenharVitrines(g, mx, my);
         };
         if (!estado.resultado().chave().isEmpty()) {
             g.drawString(font, texto("msg." + estado.resultado().chave()), x + 7, y + h - 13,
@@ -366,7 +395,7 @@ public class TelaMercado extends Screen {
         g.renderItem(l.item(), 0, 0);
         g.pose().popPose();
         g.drawString(font, cortar(l.item().getHoverName(), w - 62), x + 52, topo + 2, Cores.BRANCO);
-        g.drawString(font, texto("vendedor", l.vendedor()), x + 52, topo + 14, Cores.SUAVE);
+        g.drawString(font, texto("estabelecimento", l.loja()), x + 52, topo + 14, Cores.SUAVE);
         g.drawString(font, texto("disponivel", l.quantidade()), x + 52, topo + 26, Cores.SUAVE);
         g.drawString(font, texto("preco_unidade", dinheiro(l.preco())), x + 10, topo + 48, Cores.OURO);
         g.drawString(font, texto("campo.quantidade"), x + 10, topo + 76, Cores.BRANCO);
@@ -383,8 +412,10 @@ public class TelaMercado extends Screen {
             int cx = x + 8 + i % colunas() * 20;
             int cy = topo + i / colunas() * 20;
             if (cy + 18 > base - 62) break;
-            boolean marcado = vendendo != null && vendendo.slot() == l.slot();
-            g.fill(cx, cy, cx + 18, cy + 18, marcado ? Cores.SELECIONADO : Cores.LINHA);
+            boolean marcado = vendendo != null && vendendo.slot() == l.slot()
+                    && vendendo.pokemon().equals(l.pokemon());
+            g.fill(cx, cy, cx + 18, cy + 18, marcado ? Cores.SELECIONADO
+                    : l.ehPokemon() ? Cores.LINHA_FOCO : Cores.LINHA);
             g.renderItem(l.item(), cx + 1, cy + 1);
             g.renderItemDecorations(font, l.item(), cx + 1, cy + 1, l.total() > 1 ? curto(l.total()) : null);
         }
@@ -406,6 +437,30 @@ public class TelaMercado extends Screen {
         for (int i = 0; i + rolagem < estado.meus().size() && i < linhasVisiveis(ALTURA_LINHA, 18); i++) {
             Linha l = estado.meus().get(i + rolagem);
             if (desenharLinha(g, l, linhaY(i, 0), 76, mx, my)) dica = l.item();
+        }
+        g.drawCenteredString(font, rodape, x + w / 2, base - 12, Cores.BRANCO);
+        return dica;
+    }
+
+    private ItemStack desenharVitrines(GuiGraphics g, int mx, int my) {
+        ItemStack dica = ItemStack.EMPTY;
+        g.drawString(font, texto("minhas_vitrines", estado.vitrines().size(), estado.maxVitrines()), x + 8, topo,
+                Cores.OURO);
+        if (estado.vitrines().isEmpty()) vazio(g, "vazio.vitrines");
+        for (int i = 0; i + rolagem < estado.vitrines().size() && i < linhasVisiveis(ALTURA_LINHA, 32); i++) {
+            EstadoPayload.LinhaVitrine v = estado.vitrines().get(i + rolagem);
+            int ly = linhaY(i, 13);
+            g.fill(x + 6, ly, x + w - 6, ly + 20, Cores.LINHA);
+            int livre = w - 202;
+            g.drawString(font, cortar(Component.literal(v.nome()), livre), x + 10, ly + 2,
+                    v.colocada() && v.ativa() ? Cores.VERDE : Cores.BRANCO);
+            Component local = v.colocada() ? Component.literal(v.local()) : texto("vitrine_guardada");
+            g.drawString(font, cortar(local, livre), x + 10, ly + 11, Cores.SUAVE);
+            for (int j = 0; j < v.previa().size() && j < 3; j++) {
+                int cx = x + w - 188 + j * 18;
+                g.renderItem(v.previa().get(j), cx, ly + 2);
+                if (dentro(mx, my, cx, ly + 2, 16, 16)) dica = v.previa().get(j);
+            }
         }
         g.drawCenteredString(font, rodape, x + w / 2, base - 12, Cores.BRANCO);
         return dica;
@@ -447,7 +502,7 @@ public class TelaMercado extends Screen {
         int larguraValor = font.width(valorTexto);
         int direita = x + w - reservado - 4;
         g.drawString(font, cortar(l.item().getHoverName(), direita - larguraValor - x - 36), x + 30, ly + 2, Cores.BRANCO);
-        g.drawString(font, texto("linha_info", l.quantidade(), l.vendedor()), x + 30, ly + 11, Cores.SUAVE);
+        g.drawString(font, texto("linha_info", l.quantidade(), l.loja()), x + 30, ly + 11, Cores.SUAVE);
         g.drawString(font, valorTexto, direita - larguraValor, ly + 6, Cores.OURO);
         return dentro(mx, my, x + 9, ly + 2, 16, 16);
     }

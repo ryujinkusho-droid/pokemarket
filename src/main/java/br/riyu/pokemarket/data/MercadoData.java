@@ -4,6 +4,9 @@ import br.riyu.pokemarket.PokeMarket;
 import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.economy.Carteiras;
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
+import br.riyu.pokemarket.pokemonmarket.PokemonGuardado;
+import br.riyu.pokemarket.shops.Loja;
+import br.riyu.pokemarket.shops.Vitrine;
 import br.riyu.pokemarket.transactions.Registro;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -15,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -42,6 +46,9 @@ public class MercadoData extends SavedData {
     private final Map<UUID, List<ItemStack>> entregas = new HashMap<>();
     private final Map<UUID, Deque<Registro>> historicos = new HashMap<>();
     private final Map<UUID, Totais> totais = new HashMap<>();
+    private final Map<UUID, Loja> lojas = new LinkedHashMap<>();
+    private final Map<UUID, Vitrine> vitrines = new LinkedHashMap<>();
+    private final Map<UUID, List<PokemonGuardado>> pokemons = new HashMap<>();
     /** Anuncios de itens que nao existem mais (mod removido). Ficam guardados para voltar se o mod voltar. */
     private final List<CompoundTag> orfaos = new ArrayList<>();
 
@@ -85,6 +92,12 @@ public class MercadoData extends SavedData {
 
     public void removerAnuncio(UUID id) {
         anuncios.remove(id);
+        // Anuncio encerrado sai de todas as vitrines.
+        for (Vitrine v : List.copyOf(vitrines.values())) {
+            if (!v.produtos().contains(id)) continue;
+            salvarVitrine(v.com(v.nome(), v.ativa(),
+                    v.produtos().stream().map(p -> p.equals(id) ? Vitrine.VAZIO : p).toList()));
+        }
         setDirty();
     }
 
@@ -132,6 +145,102 @@ public class MercadoData extends SavedData {
         setDirty();
     }
 
+    public Collection<Loja> lojas() {
+        return Collections.unmodifiableCollection(lojas.values());
+    }
+
+    public Loja loja(UUID id) {
+        return lojas.get(id);
+    }
+
+    public void salvarLoja(Loja l) {
+        lojas.put(l.id(), l);
+        setDirty();
+    }
+
+    public Loja lojaEm(String dimensao, BlockPos pos) {
+        for (Loja l : lojas.values()) if (pos.equals(l.pos()) && l.dimensao().equals(dimensao)) return l;
+        return null;
+    }
+
+    /** Balcao colocado: reabre uma loja do dono que ficou sem balcao, com o mesmo brasao, ou cria uma nova. */
+    public Loja abrirLoja(UUID dono, String dimensao, BlockPos pos) {
+        Loja l = lojas.values().stream().filter(x -> x.pos() == null && x.dono().equals(dono)).findFirst()
+                .orElseGet(() -> new Loja(UUID.randomUUID(), dono, "Loja de " + nome(dono), "", null, "guilda"));
+        l = l.em(dimensao, pos.immutable());
+        salvarLoja(l);
+        // Anuncios feitos antes de o dono ter um balcao passam a ser desta loja.
+        for (AnuncioItem a : List.copyOf(anuncios.values())) {
+            if (a.loja() == null && a.vendedor().equals(dono)) salvarAnuncio(a.naLoja(l.id()));
+        }
+        return l;
+    }
+
+    /** Balcao removido: a loja fica guardada para o dono montar em outro lugar. */
+    public void fecharLoja(String dimensao, BlockPos pos) {
+        Loja l = lojaEm(dimensao, pos);
+        if (l != null) salvarLoja(l.em("", null));
+    }
+
+    /** Loja em que um anuncio feito neste balcao entra: a do proprio balcao, uma por perto, ou qualquer uma dele. */
+    public UUID lojaPara(UUID vendedor, String dimensao, BlockPos balcao) {
+        Loja l = lojaEm(dimensao, balcao);
+        if (l == null || !l.dono().equals(vendedor)) l = lojaPerto(vendedor, dimensao, balcao);
+        if (l == null) {
+            l = lojas.values().stream().filter(x -> x.dono().equals(vendedor)).findFirst().orElse(null);
+        }
+        return l == null ? null : l.id();
+    }
+
+    public Vitrine vitrine(UUID id) {
+        return id == null ? null : vitrines.get(id);
+    }
+
+    public List<Vitrine> vitrinesDe(UUID dono) {
+        return vitrines.values().stream().filter(v -> v.dono().equals(dono)).toList();
+    }
+
+    public void salvarVitrine(Vitrine v) {
+        vitrines.put(v.id(), v);
+        setDirty();
+    }
+
+    public void excluirVitrine(UUID id) {
+        vitrines.remove(id);
+        setDirty();
+    }
+
+    /** Pokemon comprados ou recolhidos que esperam vaga no time ou no PC. */
+    public List<PokemonGuardado> pokemons(UUID jogador) {
+        return pokemons.computeIfAbsent(jogador, k -> new ArrayList<>());
+    }
+
+    /** Quantas coisas esperam na Caixa de Entregas, somando itens e Pokemon. */
+    public int esperando(UUID jogador) {
+        return entregas(jogador).stream().mapToInt(ItemStack::getCount).sum() + pokemons(jogador).size();
+    }
+
+    /** Coloca o produto de um anuncio na fila de entregas, seja item ou Pokemon. */
+    public void entregarAnuncio(UUID jogador, AnuncioItem a, int quantidade) {
+        if (a.ehPokemon()) {
+            pokemons(jogador).add(new PokemonGuardado(a.pokemon(), a.rotulo()));
+            setDirty();
+        } else {
+            entregar(jogador, a.modelo(), quantidade);
+        }
+    }
+
+    /** A loja mais proxima desse dono, a ate 32 blocos. */
+    public Loja lojaPerto(UUID dono, String dimensao, BlockPos pos) {
+        Loja melhor = null;
+        for (Loja l : lojas.values()) {
+            if (l.pos() == null || !l.dono().equals(dono) || !l.dimensao().equals(dimensao)) continue;
+            double d = l.pos().distSqr(pos);
+            if (d <= 32 * 32 && (melhor == null || d < melhor.pos().distSqr(pos))) melhor = l;
+        }
+        return melhor;
+    }
+
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registros) {
         tag.putInt("Versao", VERSAO);
@@ -151,6 +260,14 @@ public class MercadoData extends SavedData {
             ListTag fila = new ListTag();
             for (ItemStack s : entregas.getOrDefault(id, List.of())) if (!s.isEmpty()) fila.add(s.save(registros));
             t.put("Entregas", fila);
+            ListTag guardados = new ListTag();
+            for (PokemonGuardado p : pokemons.getOrDefault(id, List.of())) {
+                CompoundTag g = new CompoundTag();
+                g.put("Dados", p.dados().copy());
+                g.putString("Especie", p.especie());
+                guardados.add(g);
+            }
+            t.put("Pokemons", guardados);
             ListTag historico = new ListTag();
             for (Registro r : historicos.getOrDefault(id, new ArrayDeque<>())) historico.add(r.salvar());
             t.put("Historico", historico);
@@ -167,10 +284,21 @@ public class MercadoData extends SavedData {
             t.putInt("Quantidade", a.quantidade());
             t.putLong("Preco", a.precoUnitario());
             t.putLong("CriadoEm", a.criadoEm());
+            if (a.loja() != null) t.putUUID("Loja", a.loja());
+            if (a.ehPokemon()) {
+                t.put("Pokemon", a.pokemon().copy());
+                t.putString("Rotulo", a.rotulo());
+            }
             lista.add(t);
         }
         for (CompoundTag o : orfaos) lista.add(o.copy());
         tag.put("Anuncios", lista);
+        ListTag lojasTag = new ListTag();
+        for (Loja l : lojas.values()) lojasTag.add(l.salvar());
+        tag.put("Lojas", lojasTag);
+        ListTag vitrinesTag = new ListTag();
+        for (Vitrine v : vitrines.values()) vitrinesTag.add(v.salvar());
+        tag.put("Vitrines", vitrinesTag);
         return tag;
     }
 
@@ -191,6 +319,11 @@ public class MercadoData extends SavedData {
                 ItemStack s = ItemStack.parseOptional(registros, fila.getCompound(j));
                 if (!s.isEmpty()) d.entregas(id).add(s);
             }
+            ListTag guardados = t.getList("Pokemons", Tag.TAG_COMPOUND);
+            for (int j = 0; j < guardados.size(); j++) {
+                CompoundTag g = guardados.getCompound(j);
+                d.pokemons(id).add(new PokemonGuardado(g.getCompound("Dados"), g.getString("Especie")));
+            }
             ListTag historico = t.getList("Historico", Tag.TAG_COMPOUND);
             Deque<Registro> h = new ArrayDeque<>();
             for (int j = 0; j < historico.size(); j++) h.addLast(Registro.carregar(historico.getCompound(j)));
@@ -205,9 +338,22 @@ public class MercadoData extends SavedData {
                 d.orfaos.add(t.copy());
                 continue;
             }
-            AnuncioItem a = new AnuncioItem(t.getUUID("Id"), t.getUUID("Vendedor"), item, t.getInt("Quantidade"),
-                    t.getLong("Preco"), t.getLong("CriadoEm"));
+            AnuncioItem a = new AnuncioItem(t.getUUID("Id"), t.getUUID("Vendedor"),
+                    t.hasUUID("Loja") ? t.getUUID("Loja") : null, item, t.getInt("Quantidade"), t.getLong("Preco"),
+                    t.getLong("CriadoEm"), t.contains("Pokemon") ? t.getCompound("Pokemon") : null, t.getString("Rotulo"));
             d.anuncios.put(a.id(), a);
+        }
+        ListTag lojasTag = tag.getList("Lojas", Tag.TAG_COMPOUND);
+        for (int i = 0; i < lojasTag.size(); i++) {
+            Loja l = Loja.carregar(lojasTag.getCompound(i));
+            // Lojas da 1.0.2 ainda nao tinham nome.
+            if (l.nome().isEmpty()) l = l.comNome("Loja de " + d.nome(l.dono()));
+            d.lojas.put(l.id(), l);
+        }
+        ListTag vitrinesTag = tag.getList("Vitrines", Tag.TAG_COMPOUND);
+        for (int i = 0; i < vitrinesTag.size(); i++) {
+            Vitrine v = Vitrine.carregar(vitrinesTag.getCompound(i));
+            d.vitrines.put(v.id(), v);
         }
         return d;
     }

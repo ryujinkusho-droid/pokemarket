@@ -12,6 +12,13 @@ import br.riyu.pokemarket.transactions.Resultado;
 import br.riyu.pokemarket.shops.Comerciante;
 import br.riyu.pokemarket.shops.Contratacao;
 import br.riyu.pokemarket.shops.MostruarioBlockEntity;
+import br.riyu.pokemarket.data.ImagensData;
+import br.riyu.pokemarket.registry.BlocoVitrine;
+import br.riyu.pokemarket.shops.Brasoes;
+import br.riyu.pokemarket.shops.Loja;
+import br.riyu.pokemarket.shops.Vitrine;
+import br.riyu.pokemarket.shops.Vitrines;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -25,6 +32,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -47,7 +57,7 @@ public class TestesMercado {
 
     private static AnuncioItem anunciar(GameTestHelper t, MercadoData d, ItemStack item, int n, long preco) {
         d.estoque(ANA).setItem(0, item);
-        Resultado r = MercadoItens.anunciar(d, R, ANA, 0, MercadoItens.idDe(item), n, preco);
+        Resultado r = MercadoItens.anunciar(d, R, ANA, null, 0, MercadoItens.idDe(item), n, preco);
         t.assertTrue(r.ok(), "anunciar: " + r.chave());
         return d.anuncios().iterator().next();
     }
@@ -133,7 +143,7 @@ public class TestesMercado {
             List<AnuncioItem> todos = List.copyOf(d.anuncios());
             AnuncioItem a = todos.isEmpty() ? null : todos.get(r.nextInt(todos.size()));
             switch (r.nextInt(4)) {
-                case 0 -> MercadoItens.anunciar(d, R, eu, r.nextInt(54), "minecraft:bread", r.nextInt(200) - 5, r.nextInt(9));
+                case 0 -> MercadoItens.anunciar(d, R, eu, null, r.nextInt(54), "minecraft:bread", r.nextInt(200) - 5, r.nextInt(9));
                 case 1 -> { if (a != null) MercadoItens.cancelar(d, eu, a.id()); }
                 case 2 -> { if (a != null) MercadoItens.comprar(d, R, eu, a.id(), r.nextInt(90) - 5, a.precoUnitario()); }
                 default -> {
@@ -195,22 +205,141 @@ public class TestesMercado {
         });
     }
 
+    private static List<UUID> produtos(UUID... ids) {
+        List<UUID> lista = new ArrayList<>(Vitrine.SEM_PRODUTOS);
+        for (int i = 0; i < ids.length; i++) lista.set(i, ids[i]);
+        return lista;
+    }
+
+    /** So aparece anuncio ativo, da mesma loja e escolhido pelo dono; quando ele acaba, sai sozinho. */
     @GameTest(template = "vazio")
-    public static void vitrineMostraSoODono(GameTestHelper t) {
+    public static void vitrineSoMostraAnuncioDaLoja(GameTestHelper t) {
         MercadoData d = novo();
-        AnuncioItem a = anunciar(t, d, new ItemStack(Items.BREAD, 10), 10, 20);
-        d.estoque(BETO).setItem(0, new ItemStack(Items.APPLE, 5));
-        t.assertTrue(MercadoItens.anunciar(d, R, BETO, 0, "minecraft:apple", 5, 3).ok(), "anuncio do Beto");
+        String dim = t.getLevel().dimension().location().toString();
         BlockPos p = new BlockPos(1, 1, 1);
+        BlockPos balcao = t.absolutePos(p).west(2);
+        Loja loja = d.abrirLoja(ANA, dim, balcao);
+        Loja longe = d.abrirLoja(ANA, dim, balcao.east(500));
+        Loja outra = d.abrirLoja(BETO, dim, balcao.east(3));
+        AnuncioItem pao = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.BREAD), 2, 20);
+        AnuncioItem deOutraLoja = AnuncioItem.item(ANA, longe.id(), new ItemStack(Items.APPLE), 5, 3);
+        AnuncioItem doBeto = AnuncioItem.item(BETO, outra.id(), new ItemStack(Items.COOKIE), 5, 3);
+        for (AnuncioItem a : List.of(pao, deOutraLoja, doBeto)) d.salvarAnuncio(a);
+
+        Vitrine v = Vitrines.colocar(d, ANA, dim, balcao.east(2), 10);
+        t.assertTrue(v != null && loja.id().equals(v.loja()), "precisa ficar na loja mais proxima do dono");
+        t.assertTrue(Vitrines.visiveis(d, v).stream().allMatch(x -> x == null), "nao pode escolher sozinha");
+        v = Vitrines.aplicar(d, v, "Paes", true, produtos(UUID.randomUUID(), pao.id(), deOutraLoja.id(), doBeto.id(), pao.id()));
+        t.assertTrue(v.nome().equals("Paes") && v.produtos().equals(produtos(Vitrine.VAZIO, pao.id())),
+                "so o pao da propria loja, uma vez");
+
         t.setBlock(p, Registros.VITRINE.get());
-        MostruarioBlockEntity vitrine = t.getBlockEntity(p);
-        vitrine.definirDono(ANA, "Ana");
-        vitrine.atualizar(d);
-        t.assertTrue(vitrine.expostos().size() == 1 && vitrine.expostos().get(0).anuncio().equals(a.id()), "vitrine");
-        t.setBlock(p, Registros.QUADRO_LEILOES.get());
-        MostruarioBlockEntity quadro = t.getBlockEntity(p);
-        quadro.atualizar(d);
-        t.assertTrue(quadro.expostos().size() == 2, "o quadro mostra os anuncios de todos");
+        MostruarioBlockEntity bloco = t.getBlockEntity(p);
+        bloco.definirDono(ANA, "Ana");
+        bloco.ligar(v);
+        bloco.atualizar(d);
+        t.assertTrue(bloco.expostos().size() == 6 && bloco.expostos().get(1).preco() == 20, "pao no segundo lugar");
+
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        MercadoData salvo = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(v.equals(salvo.vitrine(v.id())), "configuracao precisa persistir");
+        t.assertTrue(salvo.anuncio(pao.id()).loja().equals(loja.id()), "loja do anuncio precisa persistir");
+
+        Vitrine desligada = v.com(v.nome(), false, v.produtos());
+        t.assertTrue(Vitrines.visiveis(d, desligada).stream().allMatch(x -> x == null), "desativada nao mostra nada");
+        t.assertTrue(MercadoItens.comprar(d, R, BETO, pao.id(), 2, 20).ok(), "compra");
+        bloco.atualizar(d);
+        t.assertTrue(bloco.expostos().stream().allMatch(e -> e.item().isEmpty()), "esgotado precisa sumir");
+        t.assertTrue(d.vitrine(v.id()).produtos().equals(Vitrine.SEM_PRODUTOS), "anuncio encerrado sai do registro");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void limiteDeVitrines(GameTestHelper t) {
+        MercadoData d = novo();
+        String dim = "minecraft:overworld";
+        List<Vitrine> vs = new ArrayList<>();
+        for (int i = 0; i < 10; i++) vs.add(Vitrines.colocar(d, ANA, dim, new BlockPos(i, 64, 0), 10));
+        t.assertTrue(vs.stream().allMatch(v -> v != null) && d.vitrinesDe(ANA).size() == 10, "dez vitrines");
+        t.assertTrue(Vitrines.colocar(d, ANA, dim, new BlockPos(50, 64, 0), 10) == null, "a decima primeira nao pode");
+        t.assertTrue(Vitrines.colocar(d, BETO, dim, new BlockPos(60, 64, 0), 10) != null, "o limite e por jogador");
+        Vitrines.guardar(d, vs.get(4).id(), dim, new BlockPos(99, 64, 0));
+        t.assertTrue(d.vitrine(vs.get(4).id()).colocada(), "copia em outro lugar nao mexe no registro");
+        Vitrines.guardar(d, vs.get(4).id(), dim, new BlockPos(4, 64, 0));
+        t.assertTrue(d.vitrinesDe(ANA).size() == 10, "guardada continua contando");
+        Vitrine volta = Vitrines.colocar(d, ANA, dim, new BlockPos(70, 64, 0), 10);
+        t.assertTrue(volta != null && volta.id().equals(vs.get(4).id()), "colocar de novo usa a guardada");
+        t.assertTrue(Vitrines.colocar(d, ANA, dim, new BlockPos(80, 64, 0), 10) == null, "guardar nao burla o limite");
+        t.succeed();
+    }
+
+    /** Sem o Cobblemon aberto no teste, o Pokemon e so dados: o que importa aqui e nunca sumir nem duplicar. */
+    @GameTest(template = "vazio")
+    public static void pokemonCompradoEsperaNaCaixa(GameTestHelper t) {
+        MercadoData d = novo();
+        CompoundTag dados = new CompoundTag();
+        dados.putString("Teste", "pikachu");
+        AnuncioItem a = AnuncioItem.pokemon(ANA, null, new ItemStack(Items.PAPER), dados, "Pikachu", 100);
+        AnuncioItem b = AnuncioItem.pokemon(ANA, null, new ItemStack(Items.PAPER), dados.copy(), "Eevee", 100);
+        d.salvarAnuncio(a);
+        d.salvarAnuncio(b);
+        t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), 2, 100).ok(), "so existe um");
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(MercadoItens.comprar(d, R, BETO, a.id(), 1, 100).ok(), "compra");
+        t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), 1, 100).ok(), "nao pode vender duas vezes");
+        t.assertTrue(MercadoItens.cancelar(d, ANA, b.id()).ok(), "recolher");
+        d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(d.pokemons(BETO).size() == 1 && d.pokemons(BETO).get(0).dados().equals(dados)
+                && d.pokemons(BETO).get(0).especie().equals("Pikachu"), "comprador");
+        t.assertTrue(d.pokemons(ANA).size() == 1 && d.pokemons(ANA).get(0).especie().equals("Eevee"), "vendedor");
+        t.assertTrue(entregue(d, BETO) == 0 && d.anuncios().isEmpty(), "a imagem nao pode virar item");
+        t.assertTrue(d.carteiras().saldo(BETO) == 400 && d.carteiras().saldo(ANA) == 595, "saldos");
+        t.succeed();
+    }
+
+    /** Quebrar qualquer metade tira a vitrine inteira e solta um item so. */
+    @GameTest(template = "vazio")
+    public static void vitrineQuebraInteira(GameTestHelper t) {
+        BlockPos p = new BlockPos(1, 1, 1);
+        for (BlockPos quebrar : new BlockPos[] {p, p.above()}) {
+            BlockState baixo = Registros.VITRINE.get().defaultBlockState();
+            t.setBlock(p, baixo);
+            t.setBlock(p.above(), baixo.setValue(BlocoVitrine.METADE, DoubleBlockHalf.UPPER));
+            t.assertBlockPresent(Registros.VITRINE.get(), p);
+            t.getLevel().destroyBlock(t.absolutePos(quebrar), true);
+            t.assertBlockPresent(Blocks.AIR, p);
+            t.assertBlockPresent(Blocks.AIR, p.above());
+        }
+        int soltos = t.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(t.absolutePos(p)).inflate(3)).stream()
+                .filter(e -> e.getItem().is(Registros.VITRINE.asItem())).mapToInt(e -> e.getItem().getCount()).sum();
+        t.assertTrue(soltos == 2, "2 vitrines quebradas soltaram " + soltos);
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void brasaoFicaNaLoja(GameTestHelper t) {
+        MercadoData d = novo();
+        ImagensData im = new ImagensData();
+        BlockPos p = new BlockPos(5, 64, 5);
+        Loja l = d.abrirLoja(ANA, "minecraft:overworld", p);
+        t.assertTrue(!Brasoes.definir(d, im, l, "nao_existe", new byte[0], true).ok(), "id desconhecido");
+        t.assertTrue(!Brasoes.definir(d, im, l, "", new byte[100], true).ok(), "tamanho errado");
+        byte[] pontos = new byte[ImagensData.BYTES];
+        pontos[7] = 42;
+        t.assertTrue(!Brasoes.definir(d, im, l, "", pontos, false).ok(), "PNG desligado na configuracao");
+        t.assertTrue(Brasoes.definir(d, im, l, "", pontos, true).ok(), "imagem valida");
+        String brasao = d.loja(l.id()).brasao();
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        ImagensData im2 = ImagensData.carregar(im.save(new CompoundTag(), registros), registros);
+        t.assertTrue(im2.ler(brasao) != null && im2.ler(brasao)[7] == 42, "imagem persiste");
+        d.fecharLoja("minecraft:overworld", p);
+        MercadoData v = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        Loja mudou = v.abrirLoja(ANA, "minecraft:overworld", p.east(40));
+        t.assertTrue(mudou.id().equals(l.id()) && mudou.brasao().equals(brasao), "mudar o balcao mantem o brasao");
+        t.assertTrue(v.lojaPerto(BETO, "minecraft:overworld", p.east(40)) == null, "loja de outro dono");
+        t.assertTrue(Brasoes.definir(v, im2, mudou, "coroa", new byte[0], true).ok(), "trocar por pronta");
+        t.assertTrue(im2.ler(brasao) == null, "imagem sem uso precisa ser apagada");
         t.succeed();
     }
 }

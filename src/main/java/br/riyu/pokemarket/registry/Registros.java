@@ -3,6 +3,7 @@ package br.riyu.pokemarket.registry;
 import br.riyu.pokemarket.PokeMarket;
 import br.riyu.pokemarket.shops.Comerciante;
 import br.riyu.pokemarket.shops.MostruarioBlockEntity;
+import br.riyu.pokemarket.shops.PlacaBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -34,10 +36,11 @@ public final class Registros {
 
     public static final DeferredBlock<BlocoMercado> BALCAO = bloco("balcao", Funcao.BALCAO, 0);
     public static final DeferredBlock<BlocoMercado> CAIXA_ENTREGAS = bloco("caixa_entregas", Funcao.CAIXA_ENTREGAS, 0);
-    public static final DeferredBlock<BlocoMercado> VITRINE = bloco("vitrine", Funcao.VITRINE, 13);
+    public static final DeferredBlock<BlocoVitrine> VITRINE = BLOCOS.registerBlock("vitrine", BlocoVitrine::new,
+            propriedades(11).strength(2.5F, 1200.0F).pushReaction(PushReaction.BLOCK));
     public static final DeferredBlock<BlocoMercado> QUADRO_LEILOES = bloco("quadro_leiloes", Funcao.QUADRO_LEILOES, 0);
     public static final DeferredBlock<PlacaGuilda> PLACA = BLOCOS.registerBlock("placa_guilda", PlacaGuilda::new,
-            propriedades(0).noCollission());
+            propriedades(0).strength(1.5F, 1200.0F).noCollission());
 
     /** Contrata o comerciante: clique com ele em um Balcao. */
     public static final DeferredItem<Item> CONTRATO = ITENS.registerSimpleItem("contrato_comerciante");
@@ -50,7 +53,12 @@ public final class Registros {
             BLOCOS_ENTIDADE.register("mostruario", () -> BlockEntityType.Builder
                     .of(MostruarioBlockEntity::new, VITRINE.get(), QUADRO_LEILOES.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PlacaBlockEntity>> PLACA_BE =
+            BLOCOS_ENTIDADE.register("placa_guilda", () -> BlockEntityType.Builder
+                    .of(PlacaBlockEntity::new, PLACA.get()).build(null));
+
     static {
+        ITENS.registerSimpleBlockItem(VITRINE);
         ITENS.registerSimpleBlockItem(PLACA);
         // Blocos da 1.0.0 que viraram parte do balcao: em mundos antigos, eles aparecem como balcao.
         for (String antigo : new String[] {"livro_caixa", "estoque"}) {

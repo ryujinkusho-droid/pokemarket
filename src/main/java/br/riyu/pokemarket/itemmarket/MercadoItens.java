@@ -21,8 +21,8 @@ public final class MercadoItens {
     private MercadoItens() {}
 
     /** "itemEsperado" e o id que o jogador via na tela: se o estoque mudou, a operacao e recusada. */
-    public static Resultado anunciar(MercadoData dados, Regras regras, UUID vendedor, int slot, String itemEsperado,
-                                     int quantidade, long preco) {
+    public static Resultado anunciar(MercadoData dados, Regras regras, UUID vendedor, UUID loja, int slot,
+                                     String itemEsperado, int quantidade, long preco) {
         Container estoque = dados.estoque(vendedor);
         if (slot < 0 || slot >= estoque.getContainerSize()) return Resultado.erro("estoque_mudou");
         ItemStack noSlot = estoque.getItem(slot);
@@ -33,8 +33,7 @@ public final class MercadoItens {
         if (ativos >= regras.maxAnuncios()) return Resultado.erro("muitos_anuncios");
         ItemStack modelo = noSlot.copyWithCount(1);
         if (!Armazem.retirar(estoque, modelo, quantidade)) return Resultado.erro("sem_estoque");
-        dados.salvarAnuncio(new AnuncioItem(UUID.randomUUID(), vendedor, modelo, quantidade, preco,
-                System.currentTimeMillis()));
+        dados.salvarAnuncio(AnuncioItem.item(vendedor, loja, modelo, quantidade, preco));
         return Resultado.sucesso("anunciado");
     }
 
@@ -43,6 +42,10 @@ public final class MercadoItens {
         if (a == null) return Resultado.erro("anuncio_sumiu");
         if (!a.vendedor().equals(quem)) return Resultado.erro("sem_permissao");
         dados.removerAnuncio(idAnuncio);
+        if (a.ehPokemon()) {
+            dados.entregarAnuncio(quem, a, 1);
+            return Resultado.sucesso("cancelado_pokemon");
+        }
         int sobra = Armazem.guardar(dados.estoque(quem), a.modelo(), a.quantidade());
         dados.entregar(quem, a.modelo(), sobra);
         return Resultado.sucesso(sobra > 0 ? "cancelado_caixa" : "cancelado");
@@ -64,10 +67,10 @@ public final class MercadoItens {
 
         if (quantidade == a.quantidade()) dados.removerAnuncio(idAnuncio);
         else dados.salvarAnuncio(a.comQuantidade(a.quantidade() - quantidade));
-        dados.entregar(comprador, a.modelo(), quantidade);
+        dados.entregarAnuncio(comprador, a, quantidade);
 
         UUID transacao = UUID.randomUUID();
-        String item = idDe(a.modelo());
+        String item = a.ehPokemon() ? a.rotulo() : idDe(a.modelo());
         dados.registrar(comprador, Registro.novo(transacao, Registro.Tipo.COMPRA, dados.nome(a.vendedor()), item,
                 quantidade, -total, 0), regras);
         dados.registrar(a.vendedor(), Registro.novo(transacao, Registro.Tipo.VENDA, dados.nome(comprador), item,

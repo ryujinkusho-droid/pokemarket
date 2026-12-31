@@ -22,9 +22,24 @@ public final class Config {
             .comment("Maior preco por unidade")
             .defineInRange("precoMaximo", Regras.PADRAO.precoMaximo(), 1L, 1_000_000_000L);
 
+    private static final ModConfigSpec.IntValue MAX_VITRINES = B
+            .comment("Maximo de vitrines registradas por jogador, contando as guardadas")
+            .defineInRange("maxVitrinesPorJogador", 10, 0, 200);
+    private static final ModConfigSpec.BooleanValue PERMITIR_PNG = B
+            .comment("Deixar os jogadores enviarem imagens PNG para o brasao da loja")
+            .define("permitirPngNoBrasao", true);
+
     public static final ModConfigSpec SPEC = B.build();
 
     private Config() {}
+
+    public static int maxVitrines() {
+        return MAX_VITRINES.get();
+    }
+
+    public static boolean permitirPng() {
+        return PERMITIR_PNG.get();
+    }
 
     public static Regras regras() {
         return new Regras(SALDO_INICIAL.get(), TAXA.get(), MAX_ANUNCIOS.get(), MAX_HISTORICO.get(),

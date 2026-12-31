@@ -3,12 +3,16 @@ package br.riyu.pokemarket.admin;
 import br.riyu.pokemarket.PokeMarket;
 import br.riyu.pokemarket.config.Config;
 import br.riyu.pokemarket.config.Regras;
+import br.riyu.pokemarket.data.ImagensData;
 import br.riyu.pokemarket.data.MercadoData;
+import br.riyu.pokemarket.shops.Brasoes;
+import br.riyu.pokemarket.shops.Loja;
 import br.riyu.pokemarket.transactions.Registro;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -16,12 +20,15 @@ import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-/** /pokemarket saldo|adicionar|remover. Exige permissao de operador (nivel 2). */
+/** /pokemarket saldo|adicionar|remover|removerbrasao. Exige permissao de operador (nivel 2). */
 public final class ComandosAdmin {
     private ComandosAdmin() {}
 
     public static void registrar(RegisterCommandsEvent evento) {
         evento.getDispatcher().register(Commands.literal("pokemarket").requires(s -> s.hasPermission(2))
+                .then(Commands.literal("removerbrasao")
+                        .then(Commands.argument("jogador", GameProfileArgument.gameProfile())
+                                .executes(ComandosAdmin::removerBrasao)))
                 .then(Commands.literal("saldo").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                         .executes(ctx -> executar(ctx, 0))))
                 .then(Commands.literal("adicionar").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
@@ -30,6 +37,23 @@ public final class ComandosAdmin {
                 .then(Commands.literal("remover").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                         .then(Commands.argument("valor", LongArgumentType.longArg(1, 1_000_000_000_000L))
                                 .executes(ctx -> executar(ctx, -1))))));
+    }
+
+    /** Tira a imagem de todas as lojas do jogador, para quando alguem usa algo improprio. */
+    private static int removerBrasao(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        MercadoData dados = MercadoData.de(ctx.getSource().getServer());
+        ImagensData imagens = ImagensData.de(ctx.getSource().getServer());
+        int n = 0;
+        for (GameProfile perfil : GameProfileArgument.getGameProfiles(ctx, "jogador")) {
+            for (Loja l : List.copyOf(dados.lojas())) {
+                if (!l.dono().equals(perfil.getId())) continue;
+                Brasoes.definir(dados, imagens, l, "", new byte[0], true);
+                n++;
+            }
+        }
+        int total = n;
+        ctx.getSource().sendSuccess(() -> Component.translatable("pokemarket.cmd.brasao", total), true);
+        return n;
     }
 
     private static int executar(CommandContext<CommandSourceStack> ctx, int sinal) throws CommandSyntaxException {
