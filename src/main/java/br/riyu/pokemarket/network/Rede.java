@@ -13,13 +13,17 @@ public final class Rede {
     private Rede() {}
 
     public static void registrar(RegisterPayloadHandlersEvent evento) {
-        PayloadRegistrar r = evento.registrar("5");
+        PayloadRegistrar r = evento.registrar("6");
         r.playToServer(AcaoPayload.TYPE, AcaoPayload.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer jogador) Sessoes.tratar(jogador, p);
         });
         // ClienteRede so e carregada quando o pacote chega, o que nunca acontece no servidor dedicado.
         r.playToClient(EstadoPayload.TYPE, EstadoPayload.CODEC, (p, ctx) -> ClienteRede.receber(p));
 
+        r.playToServer(LeilaoPayloads.Pedido.TYPE, LeilaoPayloads.Pedido.CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer jogador) SessoesLeilao.tratar(jogador, p);
+        });
+        r.playToClient(LeilaoPayloads.Estado.TYPE, LeilaoPayloads.Estado.CODEC, (p, ctx) -> ClienteRede.leiloes(p));
         r.playToClient(VitrinePayloads.Configurar.TYPE, VitrinePayloads.Configurar.CODEC,
                 (p, ctx) -> ClienteRede.configurarVitrine(p));
         r.playToClient(VitrinePayloads.Ver.TYPE, VitrinePayloads.Ver.CODEC, (p, ctx) -> ClienteRede.verVitrine(p));

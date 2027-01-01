@@ -6,6 +6,7 @@ import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.economy.Transferencias;
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
+import br.riyu.pokemarket.itemmarket.FiltroProduto;
 import br.riyu.pokemarket.itemmarket.MercadoItens;
 import br.riyu.pokemarket.pokemonmarket.MercadoPokemon;
 import br.riyu.pokemarket.registry.BlocoMercado;
@@ -61,6 +62,7 @@ public final class Sessoes {
         REQUISICOES.esquecer(jogador);
         Brasoes.encerrar(jogador);
         Vitrines.encerrar(jogador);
+        SessoesLeilao.encerrar(jogador);
     }
 
     public static void usarBloco(ServerPlayer jogador, BlockPos pos, BlocoMercado bloco) {
@@ -70,8 +72,11 @@ public final class Sessoes {
             case BALCAO -> abrirTela(jogador, pos);
             case VITRINE -> usarVitrine(jogador, pos);
             case QUADRO_LEILOES -> {
-                jogador.sendSystemMessage(Component.translatable("pokemarket.msg.leiloes_em_breve"));
-                abrirTela(jogador, pos);
+                // No quadro, quem tem loja ja pode criar leilao por ela; da para trocar em Minhas Lojas.
+                Loja minha = dados.lojasDe(jogador.getUUID()).stream().filter(l -> !l.excluindo()).findFirst().orElse(null);
+                ABERTAS.put(jogador.getUUID(), new Sessao(jogador.level().dimension(), pos.immutable(),
+                        minha == null ? null : minha.id()));
+                SessoesLeilao.abrir(jogador);
             }
             case CAIXA_ENTREGAS -> {
                 int n = Entregas.retirar(dados, jogador);
@@ -133,7 +138,7 @@ public final class Sessoes {
                 }, Component.translatable("pokemarket.titulo.estoque")));
     }
 
-    private static boolean noBalcao(ServerPlayer jogador) {
+    static boolean noBalcao(ServerPlayer jogador) {
         Sessao s = ABERTAS.get(jogador.getUUID());
         if (s == null || jogador.isSpectator() || !jogador.isAlive()) return false;
         // Com o estoque ou um bau aberto, o pedido nao pode ter vindo da nossa tela.
@@ -157,6 +162,10 @@ public final class Sessoes {
         if (p.tipo() == AcaoPayload.Tipo.ABRIR_ESTOQUE) {
             if (Permissao.ESTOQUE.em(minhas)) abrirEstoque(jogador, dados, loja.id());
             else enviar(jogador, false, p.aba(), p.filtro(), Resultado.erro("sem_permissao_loja"), p.alvo());
+            return;
+        }
+        if (p.tipo() == AcaoPayload.Tipo.ABRIR_MERCADO) {
+            enviar(jogador, true, Aba.MERCADO, Filtro.INICIAL, Resultado.NADA, AcaoPayload.SEM_ALVO);
             return;
         }
         if (p.tipo() == AcaoPayload.Tipo.GERENCIAR) {
@@ -207,7 +216,7 @@ public final class Sessoes {
     }
 
     /** A loja escolhida em Minhas Lojas ou a do balcao em que o jogador esta. Null se nao ha nenhuma. */
-    private static Loja lojaAqui(ServerPlayer jogador, MercadoData dados) {
+    static Loja lojaAqui(ServerPlayer jogador, MercadoData dados) {
         Sessao s = ABERTAS.get(jogador.getUUID());
         Loja escolhida = s.gerindo() == null ? null : dados.loja(s.gerindo());
         return Permissao.de(jogador, escolhida) != 0 ? escolhida : dados.lojaEm(Brasoes.dimensao(jogador), s.pos());
@@ -388,8 +397,10 @@ public final class Sessoes {
         int minhas = Permissao.de(jogador, loja);
         // Sem permissao, os dados da aba nem saem do servidor.
         Aba aba = pedida.visivel(minhas) ? pedida : Aba.MERCADO;
+        if (f.extra().sobrePokemon()) completarFichas(jogador, dados);
+        FiltroProduto.Raridade criterio = Config.raridade();
         List<AnuncioItem> achados = dados.anuncios().stream()
-                .filter(a -> dados.aVenda(a) && f.aceita(a)).sorted(f.ordem().comparador).toList();
+                .filter(a -> dados.aVenda(a) && f.aceita(a, criterio)).sorted(f.ordem().comparador).toList();
         int paginas = Math.max(1, (achados.size() + f.porPagina() - 1) / f.porPagina());
         int pagina = Math.min(f.pagina(), paginas - 1);
         List<EstadoPayload.Linha> catalogo = achados.stream().skip((long) pagina * f.porPagina())
@@ -409,6 +420,15 @@ public final class Sessoes {
                 aba == Aba.VITRINES ? vitrines(jogador, dados, loja) : List.of(),
                 aba == Aba.VITRINES ? dados.vitrinesDe(loja.dono()).size() : 0, Vitrines.maximo(),
                 aba == Aba.LOJAS ? dadosLojas(jogador, dados) : null, r));
+    }
+
+    /** Anuncios de antes da 1.4 ganham a ficha na primeira vez que alguem filtra. */
+    private static void completarFichas(ServerPlayer jogador, MercadoData dados) {
+        if (!PokeMarket.COBBLEMON) return;
+        for (AnuncioItem a : List.copyOf(dados.anuncios())) {
+            if (!a.ehPokemon() || a.ficha() != null) continue;
+            dados.salvarAnuncio(a.comFicha(CobblemonPonte.ficha(jogador, a.pokemon())));
+        }
     }
 
     private static EstadoPayload.DadosLoja dadosLoja(ServerPlayer jogador, MercadoData dados, Loja loja, int minhas,
@@ -444,7 +464,7 @@ public final class Sessoes {
     }
 
     /** O time do dono primeiro, se houver Cobblemon, e depois o estoque da loja. */
-    private static List<EstadoPayload.LinhaEstoque> vendaveis(ServerPlayer jogador, MercadoData dados, Loja loja) {
+    static List<EstadoPayload.LinhaEstoque> vendaveis(ServerPlayer jogador, MercadoData dados, Loja loja) {
         SimpleContainer c = dados.estoque(loja.id());
         List<EstadoPayload.LinhaEstoque> linhas = new ArrayList<>();
         if (PokeMarket.COBBLEMON && loja.dono().equals(jogador.getUUID())) {

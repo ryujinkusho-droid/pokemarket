@@ -1,6 +1,7 @@
 package br.riyu.pokemarket.client;
 
 import br.riyu.pokemarket.itemmarket.Categoria;
+import br.riyu.pokemarket.itemmarket.FiltroProduto;
 import br.riyu.pokemarket.itemmarket.MercadoItens;
 import br.riyu.pokemarket.itemmarket.Ordem;
 import br.riyu.pokemarket.network.Aba;
@@ -9,6 +10,7 @@ import br.riyu.pokemarket.network.EstadoPayload;
 import br.riyu.pokemarket.network.EstadoPayload.Linha;
 import br.riyu.pokemarket.network.EstadoPayload.LinhaEstoque;
 import br.riyu.pokemarket.network.Filtro;
+import br.riyu.pokemarket.network.LeilaoPayloads;
 import br.riyu.pokemarket.shops.ImagemPronta;
 import br.riyu.pokemarket.shops.Permissao;
 import br.riyu.pokemarket.shops.Ramo;
@@ -48,6 +50,7 @@ public class TelaMercado extends Screen {
     private String loja;
     private Categoria categoria = Categoria.TODOS;
     private Ordem ordem = Ordem.RECENTES;
+    private FiltroProduto extra = FiltroProduto.NENHUM;
     private int pagina;
     private int rolagem;
     private int esperaBusca = -1;
@@ -186,7 +189,18 @@ public class TelaMercado extends Screen {
                 pagina = 0;
                 consultar();
             }));
+        } else {
+            addRenderableWidget(new Botao(x + 6, base - 15, 90, 14, texto("titulo.leiloes"), false, b ->
+                    PacketDistributor.sendToServer(new LeilaoPayloads.Pedido(UUID.randomUUID(), LeilaoPayloads.Tipo.ABRIR,
+                            AcaoPayload.SEM_ALVO, 0, 0, 0, 0, 0, "", LeilaoPayloads.Aba.ATIVOS,
+                            LeilaoPayloads.Visao.INICIAL))));
         }
+        addRenderableWidget(new Botao(x + w - 76, base - 15, 70, 14, texto("botao.filtros"),
+                !extra.equals(FiltroProduto.NENHUM), b -> minecraft.setScreen(new TelaFiltros(this, extra, f -> {
+            extra = f;
+            pagina = 0;
+            consultar();
+        }))));
         List<Linha> linhas = estado.catalogo();
         for (int i = 0; i < linhas.size() && i < porPagina(); i++) {
             Linha l = linhas.get(i);
@@ -630,10 +644,10 @@ public class TelaMercado extends Screen {
     private void pedir(Aba resposta, AcaoPayload.Tipo tipo, UUID alvo, int numero, int slot, long valorPedido,
                        String texto) {
         PacketDistributor.sendToServer(new AcaoPayload(requisicao, tipo, alvo, numero, slot, valorPedido, texto, resposta,
-                new Filtro(busca, itensComNome(busca), loja, categoria, ordem, pagina, porPagina())));
+                new Filtro(busca, itensComNome(busca), loja, categoria, ordem, pagina, porPagina(), extra)));
     }
 
-    private static List<Integer> itensComNome(String busca) {
+    static List<Integer> itensComNome(String busca) {
         String t = busca.trim().toLowerCase(Locale.ROOT);
         List<Integer> achados = new ArrayList<>();
         if (t.isEmpty()) return achados;

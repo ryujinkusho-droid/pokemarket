@@ -1,6 +1,8 @@
 package br.riyu.pokemarket.pokemonmarket;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.auction.Leiloes;
+import br.riyu.pokemarket.auction.RegrasLeilao;
 import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
@@ -30,8 +32,25 @@ public final class MercadoPokemon {
         }
         CobblemonPonte.Retirada r = CobblemonPonte.retirar(jogador, posicao, esperado);
         if (r.erro() != null) return Resultado.erro(r.erro());
-        dados.salvarAnuncio(AnuncioItem.pokemon(eu, loja.id(), r.imagem(), r.dados(), r.especie(), preco));
+        dados.salvarAnuncio(AnuncioItem.pokemon(eu, loja.id(), r.imagem(), r.dados(), r.especie(), r.ficha(),
+                preco));
         return Resultado.sucesso("anunciado");
+    }
+
+    /** Igual ao anuncio, mas o Pokemon vai para um leilao. */
+    public static Resultado leiloar(MercadoData dados, RegrasLeilao regras, ServerPlayer jogador, Loja loja, int posicao,
+                                    UUID esperado, long inicial, long imediato, int horas, long agora) {
+        if (!PokeMarket.COBBLEMON) return Resultado.erro("sem_cobblemon");
+        if (!regras.pokemon()) return Resultado.erro("leilao_pokemon_desligado");
+        UUID eu = jogador.getUUID();
+        if (!loja.dono().equals(eu)) return Resultado.erro("so_dono_pokemon");
+        String erro = Leiloes.erroAoCriar(dados, regras, loja, inicial, imediato, horas);
+        if (erro != null) return Resultado.erro(erro);
+        CobblemonPonte.Retirada r = CobblemonPonte.retirar(jogador, posicao, esperado);
+        if (r.erro() != null) return Resultado.erro(r.erro());
+        Leiloes.publicar(dados, AnuncioItem.pokemon(eu, loja.id(), r.imagem(), r.dados(), r.especie(), r.ficha(), inicial),
+                imediato, horas, agora);
+        return Resultado.sucesso("leilao_criado");
     }
 
     /** Entrega o que couber no time ou no PC; o resto continua esperando. Devolve quantos chegaram. */

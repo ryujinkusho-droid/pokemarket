@@ -26,7 +26,7 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
     private static final float TAMANHO_POKEMON = 0.6F;
     /** O Cobblemon achata a profundidade do Pokemon em forma de item; isto devolve o volume para ele girar. */
     private static final float PROFUNDIDADE = 4.6F;
-    private static final float[][] QUADRO = {{11.2F, 11.1F}, {4.8F, 11.1F}, {11.2F, 6.3F}, {4.8F, 6.3F}};
+    private static final float[][] QUADRO = {{11.2F, 11.9F}, {4.8F, 11.9F}, {11.2F, 6.7F}, {4.8F, 6.7F}};
 
     private final Font fonte;
 
@@ -71,7 +71,11 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
             if (e.preco() <= 0) continue;
             preco(pose, buffer, luz, String.format(Locale.GERMANY, "%,d", e.preco()), px,
                     quadro ? py - 1.7F : pokemon ? 19.6F : 8.8F, quadro ? 6.55F : 0.2F, quadro ? 0xFF3A2412 : 0xFFFFD98A,
-                    pokemon ? 0.7F : 0.24F);
+                    pokemon ? 0.7F : 0.24F, 0.0085F);
+            if (e.fim() > 0) {
+                preco(pose, buffer, luz, Tempo.curto(e.fim() - System.currentTimeMillis()), px, py - 2.85F, 6.55F,
+                        0xFF7A2318, 0.3F, 0.006F);
+            }
         }
         pose.popPose();
     }
@@ -83,12 +87,12 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
     }
 
     private void preco(PoseStack pose, MultiBufferSource buffer, int luz, String texto, float px, float py, float pz,
-                       int cor, float largura) {
+                       int cor, float largura, float tamanho) {
         pose.pushPose();
         pose.translate(px * P, py * P, pz * P);
         pose.mulPose(Axis.YP.rotationDegrees(180));
         // Precos longos encolhem para caber na largura, em blocos.
-        float s = Math.min(0.0085F, largura / Math.max(1, fonte.width(texto)));
+        float s = Math.min(tamanho, largura / Math.max(1, fonte.width(texto)));
         pose.scale(s, -s, s);
         fonte.drawInBatch(texto, -fonte.width(texto) / 2F, 0, cor, false, pose.last().pose(), buffer,
                 Font.DisplayMode.POLYGON_OFFSET, 0, luz);

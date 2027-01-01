@@ -1,9 +1,12 @@
 package br.riyu.pokemarket.data;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.auction.Leilao;
+import br.riyu.pokemarket.auction.LeilaoEncerrado;
 import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.economy.Carteiras;
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
+import br.riyu.pokemarket.pokemonmarket.FichaPokemon;
 import br.riyu.pokemarket.pokemonmarket.PokemonGuardado;
 import br.riyu.pokemarket.shops.Loja;
 import br.riyu.pokemarket.shops.Vitrine;
@@ -73,6 +76,9 @@ public class MercadoData extends SavedData {
     private final Map<UUID, Totais> totais = new HashMap<>();
     private final Map<UUID, Loja> lojas = new LinkedHashMap<>();
     private final Map<UUID, Loja> encerradas = new LinkedHashMap<>();
+    private final Map<UUID, Leilao> leiloes = new LinkedHashMap<>();
+    private final List<CompoundTag> leiloesOrfaos = new ArrayList<>();
+    private final Deque<LeilaoEncerrado> encerrados = new ArrayDeque<>();
     private final Map<Lugar, UUID> balcoes = new HashMap<>();
     private final Map<UUID, Vitrine> vitrines = new LinkedHashMap<>();
     private final Map<UUID, List<PokemonGuardado>> pokemons = new HashMap<>();
@@ -241,6 +247,39 @@ public class MercadoData extends SavedData {
         return anuncios.values().stream().filter(a -> loja.equals(a.loja())).toList();
     }
 
+    public Collection<Leilao> leiloes() {
+        return Collections.unmodifiableCollection(leiloes.values());
+    }
+
+    public Leilao leilao(UUID id) {
+        return leiloes.get(id);
+    }
+
+    public List<Leilao> leiloesDa(UUID loja) {
+        return leiloes.values().stream().filter(l -> loja.equals(l.produto().loja())).toList();
+    }
+
+    public void salvarLeilao(Leilao l) {
+        leiloes.put(l.id(), l);
+        setDirty();
+    }
+
+    public void removerLeilao(UUID id) {
+        leiloes.remove(id);
+        setDirty();
+    }
+
+    /** Mais recente primeiro. */
+    public Collection<LeilaoEncerrado> leiloesEncerrados() {
+        return Collections.unmodifiableCollection(encerrados);
+    }
+
+    public void arquivarLeilao(LeilaoEncerrado e, int maximo) {
+        encerrados.addFirst(e);
+        while (encerrados.size() > maximo) encerrados.removeLast();
+        setDirty();
+    }
+
     public List<Vitrine> vitrinesDaLoja(UUID loja) {
         return vitrines.values().stream().filter(v -> loja.equals(v.loja())).toList();
     }
@@ -339,6 +378,67 @@ public class MercadoData extends SavedData {
         return melhor;
     }
 
+    private static CompoundTag salvarProduto(AnuncioItem a, HolderLookup.Provider registros) {
+        CompoundTag t = new CompoundTag();
+        t.putUUID("Id", a.id());
+        t.putUUID("Vendedor", a.vendedor());
+        t.put("Item", a.modelo().save(registros));
+        t.putInt("Quantidade", a.quantidade());
+        t.putLong("Preco", a.precoUnitario());
+        t.putLong("CriadoEm", a.criadoEm());
+        if (a.loja() != null) t.putUUID("Loja", a.loja());
+        if (a.ehPokemon()) {
+            t.put("Pokemon", a.pokemon().copy());
+            t.putString("Rotulo", a.rotulo());
+            if (a.ficha() != null) t.put("Ficha", a.ficha().salvar());
+        }
+        return t;
+    }
+
+    /** Null se o item e de um mod que nao esta mais instalado. */
+    private static AnuncioItem carregarProduto(CompoundTag t, HolderLookup.Provider registros) {
+        ItemStack item = ItemStack.parseOptional(registros, t.getCompound("Item"));
+        if (item.isEmpty()) return null;
+        return new AnuncioItem(t.getUUID("Id"), t.getUUID("Vendedor"), t.hasUUID("Loja") ? t.getUUID("Loja") : null,
+                item, t.getInt("Quantidade"), t.getLong("Preco"), t.getLong("CriadoEm"),
+                t.contains("Pokemon") ? t.getCompound("Pokemon") : null, t.getString("Rotulo"),
+                t.contains("Ficha") ? FichaPokemon.carregar(t.getCompound("Ficha")) : null);
+    }
+
+    private static CompoundTag salvarLeilao(Leilao l, HolderLookup.Provider registros) {
+        CompoundTag t = new CompoundTag();
+        t.put("Produto", salvarProduto(l.produto(), registros));
+        t.putLong("Imediato", l.imediato());
+        t.putLong("Inicio", l.inicio());
+        t.putLong("Fim", l.fim());
+        t.putInt("Extensoes", l.extensoes());
+        t.putLong("Lance", l.lance());
+        if (l.lider() != null) t.putUUID("Lider", l.lider());
+        t.putInt("Lances", l.lances());
+        t.put("Participantes", LeilaoEncerrado.salvarIds(l.participantes()));
+        return t;
+    }
+
+    private void carregarLeilao(CompoundTag t, HolderLookup.Provider registros) {
+        AnuncioItem p = carregarProduto(t.getCompound("Produto"), registros);
+        UUID lider = t.hasUUID("Lider") ? t.getUUID("Lider") : null;
+        if (p == null) {
+            // O mod do produto saiu: o dinheiro volta ja, e o produto espera o mod voltar para ir ao dono.
+            PokeMarket.LOG.warn("[pokemarket] leilao com item desconhecido guardado: {}", t);
+            CompoundTag guardado = t.copy();
+            if (lider != null) carteiras.devolver(lider, t.getLong("Lance"));
+            guardado.remove("Lider");
+            guardado.putLong("Lance", 0);
+            guardado.putInt("Lances", 0);
+            leiloesOrfaos.add(guardado);
+            setDirty();
+            return;
+        }
+        leiloes.put(p.id(), new Leilao(p, t.getLong("Imediato"), t.getLong("Inicio"), t.getLong("Fim"),
+                t.getInt("Extensoes"), t.getLong("Lance"), lider, t.getInt("Lances"),
+                LeilaoEncerrado.carregarIds(t.getList("Participantes", Tag.TAG_COMPOUND))));
+    }
+
     private static ListTag salvarRegistros(Deque<Registro> registros) {
         ListTag lista = new ListTag();
         if (registros != null) for (Registro r : registros) lista.add(r.salvar());
@@ -382,21 +482,7 @@ public class MercadoData extends SavedData {
         tag.put("Jogadores", jogadores);
 
         ListTag lista = new ListTag();
-        for (AnuncioItem a : anuncios.values()) {
-            CompoundTag t = new CompoundTag();
-            t.putUUID("Id", a.id());
-            t.putUUID("Vendedor", a.vendedor());
-            t.put("Item", a.modelo().save(registros));
-            t.putInt("Quantidade", a.quantidade());
-            t.putLong("Preco", a.precoUnitario());
-            t.putLong("CriadoEm", a.criadoEm());
-            if (a.loja() != null) t.putUUID("Loja", a.loja());
-            if (a.ehPokemon()) {
-                t.put("Pokemon", a.pokemon().copy());
-                t.putString("Rotulo", a.rotulo());
-            }
-            lista.add(t);
-        }
+        for (AnuncioItem a : anuncios.values()) lista.add(salvarProduto(a, registros));
         for (CompoundTag o : orfaos) lista.add(o.copy());
         tag.put("Anuncios", lista);
         ListTag lojasTag = new ListTag();
@@ -416,6 +502,13 @@ public class MercadoData extends SavedData {
             arquivo.add(t);
         }
         tag.put("Encerradas", arquivo);
+        ListTag ativos = new ListTag();
+        for (Leilao l : leiloes.values()) ativos.add(salvarLeilao(l, registros));
+        for (CompoundTag o : leiloesOrfaos) ativos.add(o.copy());
+        tag.put("Leiloes", ativos);
+        ListTag fechados = new ListTag();
+        for (LeilaoEncerrado e : encerrados) fechados.add(e.salvar(registros));
+        tag.put("LeiloesEncerrados", fechados);
         ListTag livres = new ListTag();
         balcoes.forEach((lugar, dono) -> {
             CompoundTag t = new CompoundTag();
@@ -461,16 +554,13 @@ public class MercadoData extends SavedData {
         ListTag lista = tag.getList("Anuncios", Tag.TAG_COMPOUND);
         for (int i = 0; i < lista.size(); i++) {
             CompoundTag t = lista.getCompound(i);
-            ItemStack item = ItemStack.parseOptional(registros, t.getCompound("Item"));
-            if (item.isEmpty()) {
+            AnuncioItem a = carregarProduto(t, registros);
+            if (a == null) {
                 PokeMarket.LOG.warn("[pokemarket] anuncio com item desconhecido guardado: {}", t);
                 d.orfaos.add(t.copy());
-                continue;
+            } else {
+                d.anuncios.put(a.id(), a);
             }
-            AnuncioItem a = new AnuncioItem(t.getUUID("Id"), t.getUUID("Vendedor"),
-                    t.hasUUID("Loja") ? t.getUUID("Loja") : null, item, t.getInt("Quantidade"), t.getLong("Preco"),
-                    t.getLong("CriadoEm"), t.contains("Pokemon") ? t.getCompound("Pokemon") : null, t.getString("Rotulo"));
-            d.anuncios.put(a.id(), a);
         }
         ListTag lojasTag = tag.getList("Lojas", Tag.TAG_COMPOUND);
         for (int i = 0; i < lojasTag.size(); i++) {
@@ -493,6 +583,12 @@ public class MercadoData extends SavedData {
             d.encerradas.put(l.id(), l);
             d.totais.put(l.id(), Totais.carregar(t.getCompound("Totais")));
             d.vendas.put(l.id(), carregarRegistros(t.getList("Vendas", Tag.TAG_COMPOUND)));
+        }
+        ListTag ativos = tag.getList("Leiloes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < ativos.size(); i++) d.carregarLeilao(ativos.getCompound(i), registros);
+        ListTag fechados = tag.getList("LeiloesEncerrados", Tag.TAG_COMPOUND);
+        for (int i = 0; i < fechados.size(); i++) {
+            d.encerrados.addLast(LeilaoEncerrado.carregar(fechados.getCompound(i), registros));
         }
         ListTag livres = tag.getList("Balcoes", Tag.TAG_COMPOUND);
         for (int i = 0; i < livres.size(); i++) {

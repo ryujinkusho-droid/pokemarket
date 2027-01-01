@@ -2,6 +2,7 @@ package br.riyu.pokemarket.network;
 
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
 import br.riyu.pokemarket.itemmarket.Categoria;
+import br.riyu.pokemarket.itemmarket.FiltroProduto;
 import br.riyu.pokemarket.itemmarket.MercadoItens;
 import br.riyu.pokemarket.itemmarket.Ordem;
 import java.util.ArrayList;
@@ -17,18 +18,24 @@ import net.minecraft.world.item.Item;
  * "loja" e o id de uma loja; vazio mostra todas.
  */
 public record Filtro(String busca, List<Integer> itens, String loja, Categoria categoria, Ordem ordem, int pagina,
-                     int porPagina) {
+                     int porPagina, FiltroProduto extra) {
     public static final int MAX_BUSCA = 40;
     public static final int MAX_ITENS = 512;
-    public static final Filtro INICIAL = new Filtro("", List.of(), "", Categoria.TODOS, Ordem.RECENTES, 0, 6);
+    public static final Filtro INICIAL = new Filtro("", List.of(), "", Categoria.TODOS, Ordem.RECENTES, 0, 6,
+            FiltroProduto.NENHUM);
 
     public Filtro daLoja(UUID loja) {
-        return new Filtro(busca, itens, loja == null ? "" : loja.toString(), categoria, ordem, pagina, porPagina);
+        return new Filtro(busca, itens, loja == null ? "" : loja.toString(), categoria, ordem, pagina, porPagina, extra);
     }
 
-    public boolean aceita(AnuncioItem a) {
+    public boolean aceita(AnuncioItem a, FiltroProduto.Raridade criterio) {
         if (!loja.isEmpty() && (a.loja() == null || !loja.equals(a.loja().toString()))) return false;
         if (categoria != Categoria.TODOS && a.categoria() != categoria) return false;
+        return extra.aceita(a, a.precoUnitario(), criterio) && combina(a);
+    }
+
+    /** So o texto da pesquisa. */
+    public boolean combina(AnuncioItem a) {
         String texto = busca.trim().toLowerCase(Locale.ROOT);
         if (a.ehPokemon()) return texto.isEmpty() || a.rotulo().toLowerCase(Locale.ROOT).contains(texto);
         return texto.isEmpty() || itens.contains(Item.getId(a.modelo().getItem()))
@@ -44,6 +51,7 @@ public record Filtro(String busca, List<Integer> itens, String loja, Categoria c
         b.writeEnum(ordem);
         b.writeVarInt(pagina);
         b.writeVarInt(porPagina);
+        extra.escrever(b);
     }
 
     public static Filtro ler(RegistryFriendlyByteBuf b) {
@@ -53,6 +61,7 @@ public record Filtro(String busca, List<Integer> itens, String loja, Categoria c
         List<Integer> itens = new ArrayList<>(n);
         for (int i = 0; i < n; i++) itens.add(b.readVarInt());
         return new Filtro(busca, itens, b.readUtf(MAX_BUSCA), b.readEnum(Categoria.class), b.readEnum(Ordem.class),
-                Math.clamp(b.readVarInt(), 0, 100_000), Math.clamp(b.readVarInt(), 1, 20));
+                Math.clamp(b.readVarInt(), 0, 100_000), Math.clamp(b.readVarInt(), 1, 20),
+                FiltroProduto.ler(b));
     }
 }

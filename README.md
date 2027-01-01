@@ -1,4 +1,4 @@
-# PokéMarket 1.3.0 (Minhas Lojas)
+# PokéMarket 1.4.0 (Leilões)
 
 Mercado físico de itens e Pokémon com moeda própria para Minecraft 1.21.1, NeoForge 21.1.235 ou mais novo.
 Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
@@ -8,7 +8,7 @@ Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
 | Balcão de Vendas | Compra, venda, estoque, anúncios, vitrines, equipe, livro-caixa e carteira |
 | Comerciante | Atendente do balcão. Clicar nele abre a mesma tela |
 | Vitrine | 2 blocos de altura. Em cima 1 Pokémon, embaixo 3 itens, girando; os visitantes clicam para ver a ficha e comprar |
-| Quadro de Leilões | Mostra os 4 anúncios mais novos do mercado. Leilões entram em uma próxima versão |
+| Quadro de Leilões | Mostra os 4 leilões que acabam primeiro, com lance e tempo. Clique para dar lance, criar e ver o histórico |
 | Caixa de Entregas | Clique para retirar o que não coube no inventário, no time ou no PC |
 | Placa da Guilda | Mostra o brasão da loja: 24 imagens prontas ou um PNG seu |
 
@@ -61,6 +61,22 @@ Produto esgotado ou cancelado sai sozinho. Agachado e de mão vazia, o dono vê 
 Cada jogador pode ter 10. Vitrine quebrada fica guardada com a configuração e continua contando; ela volta quando você
 colocar outra, ou pode ser excluída na aba Vitrines.
 
+## Leilões
+Abra pelo Quadro de Leilões ou pelo botão Leilões do balcão.
+- **Criar:** aba Criar, com um item do estoque da loja ou um Pokémon seu, lance inicial, 1, 6, 12 ou 24 horas e compra
+  imediata opcional. O produto sai do estoque ou do time até o fim. Exige loja própria ou permissão de Anúncios.
+- **Lance:** o valor sai da carteira na hora e volta inteiro se alguém cobrir. Cada lance precisa passar o anterior em
+  5%, arredondado para cima. Lance no último minuto soma 1 minuto.
+- **Fim:** acontece sozinho, mesmo com todos offline; o tempo também conta com o servidor desligado. O vencedor retira na
+  Caixa de Entregas e o dono da loja recebe o valor menos a taxa de 5%. Sem lances, o produto volta e não há taxa.
+- **Cancelar:** só enquanto ninguém deu lance.
+- Loja com leilão ativo não pode ser transferida, e com lances não pode ser excluída.
+
+## Filtros
+Valem no mercado e nos leilões, todos juntos: nível, tipos, preço e raridade. Shiny, tipos, lendário, mítico,
+ultracriatura e paradoxo vêm do Cobblemon. "Raro" é o que tem uma das categorias de `pokemonRaroCategorias` ou taxa de
+captura até `pokemonRaroCaptura`.
+
 ## Brasão da loja
 O brasão pertence à loja. A placa usa a loja do balcão seu mais próximo, a até 32 blocos.
 Troque a imagem e o nome da loja clicando na placa ou em Balcão > Gestão > Nome e brasão. Se mudar o balcão de lugar, o brasão vai junto.
@@ -88,6 +104,8 @@ quebrados e colocados de novo para ganhar loja, dono e brasão.
     /pokemarket adicionar <jogador> <valor>
     /pokemarket remover <jogador> <valor>
     /pokemarket removerbrasao <jogador>
+    /pokemarket leilao listar
+    /pokemarket leilao cancelar <código>       cancela mesmo com lances e devolve o dinheiro
     /pokemarket loja listar <jogador>          mostra as lojas ativas e as excluídas
     /pokemarket loja excluir <nome>            exclui respeitando o prazo
     /pokemarket loja cancelarexclusao <nome>
@@ -96,7 +114,7 @@ quebrados e colocados de novo para ganhar loja, dono e brasão.
 Configuração em `serverconfig/pokemarket-server.toml`, na pasta do mundo: saldo inicial (500), taxa de venda (5%),
 máximo de anúncios (20), máximo de vitrines por jogador (`maxVitrinesPorJogador`, 10), lojas por jogador (`maxLojasPorJogador`, 3), custo
 para criar (`custoCriarLoja`, 0), prazo de exclusão (`horasParaExcluirLoja`, 24), `jogadoresCriamLojas`,
-`permitirTransferirLoja`, tamanho do histórico (100), preço máximo e
+`permitirTransferirLoja`, opções dos leilões (começam com `leilao`) e do filtro Raro, tamanho do histórico (100), preço máximo e
 permissão para enviar PNG.
 Os dados ficam em `data/pokemarket.dat` e `data/pokemarket_imagens.dat`, na pasta do mundo.
 
@@ -105,5 +123,5 @@ O GitHub Actions compila, publica o `.jar` em Artifacts e depois roda os testes 
 Com Java 21 e Gradle 8.14 no PC: `gradle build` e `gradle runGameTestServer`.
 
 ## Organização
-`config`, `registry`, `data` (o que é salvo), `economy`, `storage`, `itemmarket`, `pokemonmarket`, `transactions`, `network`,
-`client` (telas), `shops` (comerciante e vitrines), `admin` e `teste`. O pacote `auction` chega com os leilões.
+`config`, `registry`, `data` (o que é salvo), `economy`, `storage`, `itemmarket`, `pokemonmarket`, `auction`, `transactions`, `network`,
+`client` (telas), `shops` (comerciante e vitrines), `admin` e `teste`.

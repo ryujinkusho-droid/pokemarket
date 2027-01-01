@@ -33,6 +33,12 @@ public final class Carteiras {
         return true;
     }
 
+    /** Dinheiro que ja existia e estava reservado, ou o pagamento de uma venda concluida: nunca e recusado. */
+    public void devolver(UUID jogador, long valor) {
+        if (valor < 0) throw new IllegalArgumentException("valor negativo");
+        saldos.put(jogador, saldo(jogador) + valor);
+    }
+
     public boolean debitar(UUID jogador, long valor) {
         if (valor < 0 || saldo(jogador) < valor) return false;
         saldos.put(jogador, saldo(jogador) - valor);

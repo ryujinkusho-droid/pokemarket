@@ -1,6 +1,8 @@
 package br.riyu.pokemarket.admin;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.auction.Leilao;
+import br.riyu.pokemarket.auction.Leiloes;
 import br.riyu.pokemarket.config.Config;
 import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.data.ImagensData;
@@ -24,7 +26,7 @@ import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-/** /pokemarket saldo|adicionar|remover|removerbrasao|loja. Exige permissao de operador (nivel 2). */
+/** /pokemarket saldo|adicionar|remover|removerbrasao|loja|leilao. Exige permissao de operador (nivel 2). */
 public final class ComandosAdmin {
     private ComandosAdmin() {}
 
@@ -33,6 +35,11 @@ public final class ComandosAdmin {
                 .then(Commands.literal("removerbrasao")
                         .then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                                 .executes(ComandosAdmin::removerBrasao)))
+                .then(Commands.literal("leilao")
+                        .then(Commands.literal("listar").executes(ComandosAdmin::listarLeiloes))
+                        .then(Commands.literal("cancelar")
+                                .then(Commands.argument("codigo", StringArgumentType.word())
+                                        .executes(ComandosAdmin::cancelarLeilao))))
                 .then(Commands.literal("loja")
                         .then(Commands.literal("listar")
                                 .then(Commands.argument("jogador", GameProfileArgument.gameProfile())
@@ -46,6 +53,36 @@ public final class ComandosAdmin {
                 .then(Commands.literal("remover").then(Commands.argument("jogador", GameProfileArgument.gameProfile())
                         .then(Commands.argument("valor", LongArgumentType.longArg(1, 1_000_000_000_000L))
                                 .executes(ctx -> executar(ctx, -1))))));
+    }
+
+    private static int listarLeiloes(CommandContext<CommandSourceStack> ctx) {
+        MercadoData dados = MercadoData.de(ctx.getSource().getServer());
+        for (Leilao l : dados.leiloes()) {
+            long minutos = Math.max(0, l.fim() - System.currentTimeMillis()) / 60_000;
+            ctx.getSource().sendSuccess(() -> Component.translatable("pokemarket.cmd.leilao",
+                    l.id().toString().substring(0, 8), Leiloes.nome(l.produto()), dados.nome(l.vendedor()), l.preco(),
+                    l.lances(), minutos), false);
+        }
+        if (dados.leiloes().isEmpty()) ctx.getSource().sendFailure(Component.translatable("pokemarket.cmd.sem_leiloes"));
+        return dados.leiloes().size();
+    }
+
+    /** Cancela mesmo com lances. O codigo sao as primeiras letras do id, como aparece em "listar". */
+    private static int cancelarLeilao(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack fonte = ctx.getSource();
+        MercadoData dados = MercadoData.de(fonte.getServer());
+        String codigo = StringArgumentType.getString(ctx, "codigo");
+        List<Leilao> achados = codigo.length() < 8 ? List.of()
+                : dados.leiloes().stream().filter(l -> l.id().toString().startsWith(codigo)).toList();
+        if (achados.size() != 1) {
+            fonte.sendFailure(Component.translatable("pokemarket.cmd.sem_leiloes"));
+            return 0;
+        }
+        Leiloes.cancelar(dados, Config.regrasLeilao(), Config.regras(), null, achados.get(0).id(), true,
+                System.currentTimeMillis());
+        PokeMarket.LOG.info("[pokemarket] admin {} cancelou o leilao {}", fonte.getTextName(), achados.get(0).id());
+        fonte.sendSuccess(() -> Component.translatable("pokemarket.msg.leilao_cancelado"), true);
+        return 1;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> comNome(String acao) {

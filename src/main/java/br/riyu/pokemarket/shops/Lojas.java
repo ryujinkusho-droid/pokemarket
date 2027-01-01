@@ -1,6 +1,9 @@
 package br.riyu.pokemarket.shops;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.auction.Leilao;
+import br.riyu.pokemarket.auction.Leiloes;
+import br.riyu.pokemarket.config.Config;
 import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.data.ImagensData;
 import br.riyu.pokemarket.data.MercadoData;
@@ -90,6 +93,10 @@ public final class Lojas {
     public static Resultado pedirExclusao(MercadoData dados, Loja loja, String nomeDigitado, long prazo) {
         if (loja.excluindo()) return Resultado.erro("loja_encerrando");
         if (!arrumarNome(nomeDigitado).equalsIgnoreCase(loja.nome())) return Resultado.erro("nome_nao_confere");
+        // Quem deu lance tem um compromisso com o vendedor: o leilao precisa terminar antes.
+        if (dados.leiloesDa(loja.id()).stream().anyMatch(l -> l.lances() > 0)) {
+            return Resultado.erro("leilao_com_lances");
+        }
         dados.salvarLoja(loja.comPrazo(prazo));
         PokeMarket.LOG.info("[pokemarket] exclusao da loja '{}' ({}) pedida", loja.nome(), loja.id());
         return Resultado.sucesso("exclusao_pedida");
@@ -105,6 +112,10 @@ public final class Lojas {
     /** Segunda etapa, sem volta: devolve tudo ao dono, solta os vinculos e arquiva a loja com o historico. */
     public static void encerrar(MercadoData dados, ImagensData imagens, Loja loja) {
         int devolvidos = 0;
+        // Os produtos voltam para o estoque, que e devolvido logo abaixo; lances, so no caso do comando de admin.
+        for (Leilao l : dados.leiloesDa(loja.id())) {
+            Leiloes.cancelar(dados, Config.regrasLeilao(), Config.regras(), loja, l.id(), true, System.currentTimeMillis());
+        }
         for (AnuncioItem a : dados.anunciosDa(loja.id())) {
             dados.removerAnuncio(a.id());
             dados.entregarAnuncio(a.vendedor(), a, a.quantidade());
@@ -151,6 +162,7 @@ public final class Lojas {
             return Resultado.sucesso("oferta_retirada");
         }
         if (!limites.podeTransferir()) return Resultado.erro("transferencia_desligada");
+        if (!dados.leiloesDa(loja.id()).isEmpty()) return Resultado.erro("leilao_ativo");
         UUID para = dados.procurar(nomeJogador.strip());
         if (para == null) return Resultado.erro("jogador_desconhecido");
         if (para.equals(loja.dono())) return Resultado.erro("ja_e_dono");
@@ -172,6 +184,7 @@ public final class Lojas {
     public static Resultado aceitar(MercadoData dados, Limites limites, Loja loja, UUID quem) {
         if (loja.excluindo() || !quem.equals(loja.ofertaPara())) return Resultado.erro("oferta_sumiu");
         if (!limites.podeTransferir()) return Resultado.erro("transferencia_desligada");
+        if (!dados.leiloesDa(loja.id()).isEmpty()) return Resultado.erro("leilao_ativo");
         if (dados.lojasDe(quem).size() >= limites.maxLojas()) return Resultado.erro("muitas_lojas");
         List<Vitrine> vitrines = dados.vitrinesDaLoja(loja.id());
         if (!vitrines.isEmpty() && dados.vitrinesDe(quem).size() + vitrines.size() > limites.maxVitrines()) {

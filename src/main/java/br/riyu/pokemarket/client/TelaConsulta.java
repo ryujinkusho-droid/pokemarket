@@ -1,6 +1,7 @@
 package br.riyu.pokemarket.client;
 
 import br.riyu.pokemarket.itemmarket.Categoria;
+import br.riyu.pokemarket.itemmarket.FiltroProduto;
 import br.riyu.pokemarket.itemmarket.Ordem;
 import br.riyu.pokemarket.network.Aba;
 import br.riyu.pokemarket.network.AcaoPayload;
@@ -56,7 +57,7 @@ public class TelaConsulta extends Screen {
 
     private void pedir(AcaoPayload.Tipo tipo, UUID alvo) {
         PacketDistributor.sendToServer(new AcaoPayload(UUID.randomUUID(), tipo, alvo, 0, 0, 0, "", Aba.MERCADO,
-                new Filtro("", List.of(), "", Categoria.TODOS, Ordem.RECENTES, 0, 6)));
+                new Filtro("", List.of(), "", Categoria.TODOS, Ordem.RECENTES, 0, 6, FiltroProduto.NENHUM)));
     }
 
     /** Preco, quantidade e produtos se atualizam sozinhos enquanto a tela esta aberta. */

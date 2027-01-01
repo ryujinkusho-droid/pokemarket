@@ -6,6 +6,7 @@ import br.riyu.pokemarket.data.ImagensData;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.network.Rede;
 import br.riyu.pokemarket.network.Sessoes;
+import br.riyu.pokemarket.network.SessoesLeilao;
 import br.riyu.pokemarket.registry.BlocoMercado;
 import br.riyu.pokemarket.registry.BlocoVitrine;
 import br.riyu.pokemarket.registry.Funcao;
@@ -85,9 +86,10 @@ public class PokeMarket {
         }
     }
 
-    /** Conclui as exclusoes de loja cujo prazo acabou, inclusive com o servidor desligado. */
+    /** Conclui leiloes e exclusoes de loja cujo prazo acabou, inclusive com o servidor desligado. */
     private void aoPassarTempo(ServerTickEvent.Post evento) {
         MinecraftServer server = evento.getServer();
+        if (server.getTickCount() % 20 == 0) SessoesLeilao.passarTempo(server);
         if (server.getTickCount() % 200 != 0) return;
         for (Loja l : Lojas.encerrarVencidas(MercadoData.de(server), ImagensData.de(server), System.currentTimeMillis())) {
             ServerPlayer dono = server.getPlayerList().getPlayer(l.dono());

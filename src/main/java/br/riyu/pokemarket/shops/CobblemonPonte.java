@@ -1,15 +1,18 @@
 package br.riyu.pokemarket.shops;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.pokemonmarket.FichaPokemon;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.pokemon.stats.Stats;
 import com.cobblemon.mod.common.api.storage.party.PlayerPartyStore;
+import com.cobblemon.mod.common.api.types.ElementalType;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.item.PokemonItem;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.trade.TradeManager;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
@@ -28,9 +31,9 @@ public final class CobblemonPonte {
     public record Membro(int posicao, UUID id, ItemStack imagem) {}
 
     /** erro null quer dizer que deu certo. */
-    public record Retirada(CompoundTag dados, ItemStack imagem, String especie, String erro) {
+    public record Retirada(CompoundTag dados, ItemStack imagem, String especie, FichaPokemon ficha, String erro) {
         static Retirada recusada(String erro) {
-            return new Retirada(null, ItemStack.EMPTY, "", erro);
+            return new Retirada(null, ItemStack.EMPTY, "", null, erro);
         }
     }
 
@@ -67,7 +70,7 @@ public final class CobblemonPonte {
             // Confere que da para ler de volta antes de abrir mao do original.
             Pokemon copia = Pokemon.Companion.loadFromNBT(jogador.registryAccess(), dados);
             if (!copia.getUuid().equals(esperado)) throw new IllegalStateException("Pokemon diferente ao reler");
-            return new Retirada(dados, imagem(p), p.getSpecies().getName(), null);
+            return new Retirada(dados, imagem(p), p.getSpecies().getName(), ficha(p), null);
         } catch (RuntimeException e) {
             PokeMarket.LOG.error("[pokemarket] falha ao guardar Pokemon de {}", jogador.getGameProfile().getName(), e);
             time.add(p);
@@ -90,6 +93,23 @@ public final class CobblemonPonte {
             // Outro mod pode falhar ao reagir a entrega; o que vale e se ele ja foi guardado ou nao.
             PokeMarket.LOG.error("[pokemarket] erro durante a entrega de Pokemon", e);
             return p.getStoreCoordinates().get() != null;
+        }
+    }
+
+    private static FichaPokemon ficha(Pokemon p) {
+        ElementalType segundo = p.getSecondaryType();
+        return new FichaPokemon(p.getLevel(), p.getShiny(), p.getPrimaryType().getName().toLowerCase(Locale.ROOT),
+                segundo == null ? "" : segundo.getName().toLowerCase(Locale.ROOT), List.copyOf(p.getSpecies().getLabels()),
+                p.getSpecies().getCatchRate());
+    }
+
+    /** Para anuncios de antes da 1.4, que nao guardavam a ficha. */
+    public static FichaPokemon ficha(ServerPlayer jogador, CompoundTag dados) {
+        try {
+            return ficha(Pokemon.Companion.loadFromNBT(jogador.registryAccess(), dados.copy()));
+        } catch (RuntimeException e) {
+            PokeMarket.LOG.warn("[pokemarket] nao deu para ler um Pokemon anunciado", e);
+            return FichaPokemon.DESCONHECIDA;
         }
     }
 

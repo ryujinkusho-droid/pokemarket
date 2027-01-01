@@ -1,7 +1,16 @@
 package br.riyu.pokemarket.teste;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.auction.Leilao;
+import br.riyu.pokemarket.auction.LeilaoEncerrado;
+import br.riyu.pokemarket.auction.Leiloes;
+import br.riyu.pokemarket.auction.RegrasLeilao;
 import br.riyu.pokemarket.config.Regras;
+import br.riyu.pokemarket.itemmarket.FiltroProduto;
+import br.riyu.pokemarket.network.LeilaoPayloads;
+import br.riyu.pokemarket.network.SessoesLeilao;
+import br.riyu.pokemarket.pokemonmarket.FichaPokemon;
+import br.riyu.pokemarket.pokemonmarket.TipoPokemon;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.economy.Transferencias;
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
@@ -157,6 +166,218 @@ public class TestesMercado {
         t.succeed();
     }
 
+    private static final RegrasLeilao RL = RegrasLeilao.PADRAO;
+    private static final UUID CAIO = new UUID(3, 3);
+    private static final long HORA = 3_600_000L;
+
+    private static MercadoData comCaio() {
+        MercadoData d = novo();
+        d.conhecer(CAIO, "Caio", R);
+        d.estoque(idLoja(d, ANA)).setItem(0, new ItemStack(Items.BREAD, 20));
+        return d;
+    }
+
+    /** Leilao de 5 paes da Ana, de 1 hora a partir do tempo zero. */
+    private static UUID leiloar(GameTestHelper t, MercadoData d, long inicial, long imediato) {
+        Resultado r = Leiloes.criarItem(d, RL, lojaDe(d, ANA), 0, "minecraft:bread", 5, inicial, imediato, 1, 0);
+        t.assertTrue(r.ok(), "criar leilao: " + r.chave());
+        return d.leiloes().stream().reduce((a, b) -> b).orElseThrow().id();
+    }
+
+    private static Resultado lance(MercadoData d, UUID quem, UUID id, long valor, long agora) {
+        return Leiloes.lance(d, RL, R, quem, id, valor, agora);
+    }
+
+    /** Carteiras mais lances reservados mais taxas cobradas. */
+    private static long dinheiroTotal(MercadoData d) {
+        long total = 0;
+        for (long s : d.carteiras().todos().values()) total += s;
+        for (Leilao l : d.leiloes()) total += l.lance();
+        for (LeilaoEncerrado e : d.leiloesEncerrados()) total += e.taxa();
+        return total;
+    }
+
+    @GameTest(template = "vazio")
+    public static void leilaoCriacaoReservaOProduto(GameTestHelper t) {
+        MercadoData d = comCaio();
+        Loja l = lojaDe(d, ANA);
+        t.assertTrue(!Leiloes.criarItem(d, RL, l, 0, "minecraft:bread", 5, 0, 0, 1, 0).ok(), "inicial zero");
+        t.assertTrue(!Leiloes.criarItem(d, RL, l, 0, "minecraft:bread", 5, 100, 100, 1, 0).ok(), "imediato igual ao inicial");
+        t.assertTrue(!Leiloes.criarItem(d, RL, l, 0, "minecraft:bread", 5, 100, 0, 2, 0).ok(), "duracao fora da lista");
+        t.assertTrue(!Leiloes.criarItem(d, RL, l, 0, "minecraft:bread", 21, 100, 0, 1, 0).ok(), "mais que o estoque");
+        t.assertTrue(!Leiloes.criarItem(d, RL, l, 0, "minecraft:apple", 1, 100, 0, 1, 0).ok(), "outro item");
+        t.assertTrue(d.leiloes().isEmpty() && d.estoque(l.id()).getItem(0).getCount() == 20, "nada mudou");
+        UUID id = leiloar(t, d, 100, 300);
+        t.assertTrue(d.estoque(l.id()).getItem(0).getCount() == 15 && d.leilao(id).fim() == HORA, "produto reservado");
+        t.assertTrue(!MercadoItens.anunciar(d, R, l, 0, "minecraft:bread", 16, 1).ok(), "nao vende o que esta no leilao");
+        t.assertTrue(!lance(d, ANA, id, 100, 1).ok(), "o vendedor nao da lance");
+        t.assertTrue(!Leiloes.comprar(d, RL, R, ANA, id, 300, 1).ok(), "nem compra");
+        t.assertTrue(!Leiloes.cancelar(d, RL, R, lojaDe(d, BETO), id, false, 1).ok(), "outra loja nao cancela");
+        t.assertTrue(Leiloes.cancelar(d, RL, R, l, id, false, 1).ok() && d.estoque(l.id()).getItem(0).getCount() == 20,
+                "cancelar sem lances devolve ao estoque");
+        t.assertTrue(!Leiloes.cancelar(d, RL, R, l, id, false, 1).ok() && dinheiroTotal(d) == 1500, "uma vez so");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void leilaoLancesReservamEDevolvem(GameTestHelper t) {
+        MercadoData d = comCaio();
+        UUID id = leiloar(t, d, 100, 0);
+        t.assertTrue(!lance(d, BETO, id, 99, 1).ok() && !lance(d, BETO, id, 501, 1).ok(), "abaixo do inicial e sem saldo");
+        t.assertTrue(lance(d, BETO, id, 100, 1).ok() && d.carteiras().saldo(BETO) == 400, "reserva");
+        t.assertTrue(!Transferencias.enviar(d, R, BETO, "Ana", 401).ok(), "o reservado nao pode ser gasto");
+        t.assertTrue(!lance(d, BETO, id, 200, 1).ok(), "nao cobre o proprio lance");
+        t.assertTrue(d.leilao(id).minimo(5) == 105 && !lance(d, CAIO, id, 104, 2).ok(), "minimo de 5%");
+        t.assertTrue(lance(d, CAIO, id, 120, 2).ok(), "cobrir");
+        t.assertTrue(d.carteiras().saldo(BETO) == 500 && d.carteiras().saldo(CAIO) == 380, "devolucao integral");
+        t.assertTrue(!lance(d, BETO, id, 120, 2).ok(), "quem chega depois com o mesmo valor perde");
+        t.assertTrue(!Leiloes.cancelar(d, RL, R, lojaDe(d, ANA), id, false, 3).ok(), "com lance nao cancela");
+        t.assertTrue(!Lojas.pedirExclusao(d, lojaDe(d, ANA), lojaDe(d, ANA).nome(), 1).ok(), "nem exclui a loja");
+        t.assertTrue(dinheiroTotal(d) == 1500, "dinheiro total");
+        Leilao x = d.leilao(id);
+        t.assertTrue(new Leilao(x.produto(), 0, 0, 1, 0, 103, BETO, 1, x.participantes()).minimo(5) == 109, "103 vira 109");
+        t.assertTrue(Leiloes.cancelar(d, RL, R, null, id, true, 3).ok() && d.carteiras().saldo(CAIO) == 500,
+                "o admin cancela e devolve");
+        t.assertTrue(d.leiloesEncerrados().iterator().next().motivo() == LeilaoEncerrado.Motivo.CANCELADO_ADMIN, "motivo");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void leilaoTempoEstendeEEncerraOffline(GameTestHelper t) {
+        MercadoData d = comCaio();
+        UUID id = leiloar(t, d, 100, 0);
+        UUID vazio = leiloar(t, d, 50, 0);
+        t.assertTrue(lance(d, BETO, id, 100, HORA - 60_001).ok() && d.leilao(id).fim() == HORA, "antes do ultimo minuto");
+        t.assertTrue(lance(d, CAIO, id, 105, HORA - 1).ok() && d.leilao(id).fim() == HORA + 60_000
+                && d.leilao(id).extensoes() == 1, "no ultimo instante ganha 1 minuto");
+        t.assertTrue(lance(d, BETO, id, 200, HORA + 59_999).ok() && d.leilao(id).fim() == HORA + 120_000, "de novo");
+        t.assertTrue(!lance(d, CAIO, id, 400, HORA + 120_000).ok(), "depois do fim nao vale");
+        t.assertTrue(Leiloes.encerrarVencidos(d, RL, R, HORA + 119_999).size() == 1 && d.leilao(vazio) == null, "so o sem lances");
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        t.assertTrue(d.carteiras().saldo(BETO) == 300 && d.leilao(id).lance() == 200 && BETO.equals(d.leilao(id).lider())
+                && d.leilao(id).participantes().size() == 2 && d.leilao(id).extensoes() == 2, "tudo persiste");
+        // O servidor ficou desligado por dias.
+        t.assertTrue(Leiloes.encerrarVencidos(d, RL, R, 99 * HORA).size() == 1, "encerra ao voltar");
+        for (int i = 0; i < 2; i++) {
+            t.assertTrue(Leiloes.encerrarVencidos(d, RL, R, 100 * HORA).isEmpty(), "uma vez so");
+            t.assertTrue(entregue(d, BETO) == 5 && entregue(d, CAIO) == 0, "entrega na caixa");
+            t.assertTrue(d.carteiras().saldo(ANA) == 690 && d.carteiras().saldo(BETO) == 300
+                    && d.carteiras().saldo(CAIO) == 500 && dinheiroTotal(d) == 1500, "200 menos 5%");
+            t.assertTrue(d.estoque(idLoja(d, ANA)).getItem(0).getCount() == 15, "o sem lances voltou ao estoque");
+            t.assertTrue(d.leiloesEncerrados().size() == 2 && d.totais(idLoja(d, ANA)).vendas() == 1, "historico");
+            d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        }
+        long venci = d.leiloesEncerrados().stream().filter(e -> SessoesLeilao.mostra(e, LeilaoPayloads.Passado.VENCI, BETO)).count();
+        long perdi = d.leiloesEncerrados().stream().filter(e -> SessoesLeilao.mostra(e, LeilaoPayloads.Passado.MEUS_LANCES, CAIO)
+                && !SessoesLeilao.mostra(e, LeilaoPayloads.Passado.VENCI, CAIO)).count();
+        long sem = d.leiloesEncerrados().stream().filter(e -> SessoesLeilao.mostra(e, LeilaoPayloads.Passado.SEM_VENCEDOR, ANA)).count();
+        t.assertTrue(venci == 1 && perdi == 1 && sem == 1, "filtros do historico");
+        t.succeed();
+    }
+
+    @GameTest(template = "vazio")
+    public static void leilaoCompraImediata(GameTestHelper t) {
+        MercadoData d = comCaio();
+        UUID id = leiloar(t, d, 100, 400);
+        t.assertTrue(!lance(d, BETO, id, 400, 1).ok(), "lance nao passa do imediato");
+        t.assertTrue(lance(d, BETO, id, 300, 1).ok(), "lance");
+        t.assertTrue(!Leiloes.comprar(d, RL, R, CAIO, id, 399, 2).ok(), "preco diferente do visto");
+        t.assertTrue(Leiloes.comprar(d, RL, R, CAIO, id, 400, 2).ok(), "comprar");
+        t.assertTrue(!Leiloes.comprar(d, RL, R, BETO, id, 400, 2).ok(), "o segundo nao compra");
+        t.assertTrue(d.carteiras().saldo(BETO) == 500 && d.carteiras().saldo(CAIO) == 100
+                && d.carteiras().saldo(ANA) == 880 && dinheiroTotal(d) == 1500, "contas");
+        t.assertTrue(entregue(d, CAIO) == 5 && entregue(d, BETO) == 0 && d.leiloes().isEmpty(), "uma entrega");
+        UUID outro = leiloar(t, d, 100, 450);
+        t.assertTrue(lance(d, BETO, outro, 300, 3).ok() && Leiloes.comprar(d, RL, R, BETO, outro, 450, 3).ok()
+                && d.carteiras().saldo(BETO) == 50, "o lider paga so a diferenca");
+        t.succeed();
+    }
+
+    /** Sem o Cobblemon no teste, a retirada do time nao roda aqui; o resto do caminho e o mesmo. */
+    @GameTest(template = "vazio")
+    public static void leilaoDePokemonEFiltros(GameTestHelper t) {
+        MercadoData d = comCaio();
+        CompoundTag bicho = new CompoundTag();
+        bicho.putString("Teste", "dragonite");
+        FichaPokemon f = new FichaPokemon(55, true, "dragon", "flying", List.of("gen1"), 45);
+        AnuncioItem p = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), bicho, "Dragonite", f, 200);
+        Leiloes.publicar(d, p, 0, 1, 0);
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+        AnuncioItem lido = d.leilao(p.id()).produto();
+        t.assertTrue(f.equals(lido.ficha()) && bicho.equals(lido.pokemon()), "Pokemon persiste");
+        FiltroProduto.Raridade padrao = FiltroProduto.Raridade.PADRAO;
+        FiltroProduto.Raridade larga = new FiltroProduto.Raridade(List.of(), 45);
+        int dragao = TipoPokemon.DRAGON.bit();
+        int voador = TipoPokemon.FLYING.bit();
+        int fogo = TipoPokemon.FIRE.bit();
+        FiltroProduto.Mostrar tudo = FiltroProduto.Mostrar.TUDO;
+        FiltroProduto.Especial todos = FiltroProduto.Especial.TODOS;
+        t.assertTrue(new FiltroProduto(tudo, 50, 60, dragao | fogo, 100, 300, FiltroProduto.Especial.SHINY)
+                .aceita(lido, 200, padrao), "tudo junto");
+        t.assertTrue(new FiltroProduto(tudo, 0, 0, voador, 0, 0, todos).aceita(lido, 200, padrao), "tipo secundario");
+        t.assertTrue(!new FiltroProduto(tudo, 0, 0, fogo, 0, 0, todos).aceita(lido, 200, padrao), "outro tipo");
+        t.assertTrue(!new FiltroProduto(tudo, 56, 0, 0, 0, 0, todos).aceita(lido, 200, padrao)
+                && !new FiltroProduto(tudo, 0, 54, 0, 0, 0, todos).aceita(lido, 200, padrao), "nivel");
+        t.assertTrue(!new FiltroProduto(tudo, 0, 0, 0, 201, 0, todos).aceita(lido, 200, padrao)
+                && !new FiltroProduto(tudo, 0, 0, 0, 0, 199, todos).aceita(lido, 200, padrao), "preco");
+        FiltroProduto raro = new FiltroProduto(tudo, 0, 0, 0, 0, 0, FiltroProduto.Especial.RARO);
+        t.assertTrue(!raro.aceita(lido, 200, padrao) && raro.aceita(lido, 200, larga), "raro segue a configuracao");
+        AnuncioItem pao = AnuncioItem.item(ANA, null, new ItemStack(Items.BREAD), 1, 200);
+        t.assertTrue(FiltroProduto.NENHUM.aceita(pao, 200, padrao)
+                && !new FiltroProduto(tudo, 1, 0, 0, 0, 0, todos).aceita(pao, 200, padrao), "item nao tem nivel");
+        t.assertTrue(lance(d, BETO, p.id(), 200, 1).ok(), "lance no Pokemon");
+        Leiloes.encerrarVencidos(d, RL, R, 2 * HORA);
+        t.assertTrue(d.pokemons(BETO).size() == 1 && d.pokemons(ANA).isEmpty() && entregue(d, BETO) == 0
+                && d.pokemons(BETO).get(0).dados().equals(bicho), "o vencedor recebe o Pokemon, e nao a imagem");
+        Leiloes.publicar(d, AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), bicho, "Dragonite", f, 9), 0, 1, 0);
+        Leiloes.encerrarVencidos(d, RL, R, 2 * HORA);
+        t.assertTrue(d.pokemons(ANA).size() == 1, "sem lances volta para a dona");
+        t.succeed();
+    }
+
+    /** Disputa ao acaso, com salvamento no meio: dinheiro e paes nunca mudam de total. */
+    @GameTest(template = "vazio")
+    public static void leilaoNadaSomeNemDuplica(GameTestHelper t) {
+        MercadoData d = comCaio();
+        for (UUID g : List.of(ANA, BETO, CAIO)) d.carteiras().definir(g, 100_000);
+        HolderLookup.Provider registros = t.getLevel().registryAccess();
+        RegrasLeilao r = new RegrasLeilao(5, 5, 60_000, true, true, true, 10, List.of(1, 6, 12, 24), 100_000);
+        ItemStack pao = new ItemStack(Items.BREAD);
+        UUID loja = idLoja(d, ANA);
+        Random acaso = new Random(7);
+        long agora = 0;
+        int vendas = 0;
+        for (int i = 0; i < 4000; i++) {
+            agora += acaso.nextInt(600_000);
+            UUID eu = List.of(ANA, BETO, CAIO).get(acaso.nextInt(3));
+            List<Leilao> todos = List.copyOf(d.leiloes());
+            Leilao l = todos.isEmpty() ? null : todos.get(acaso.nextInt(todos.size()));
+            switch (acaso.nextInt(6)) {
+                case 0 -> Leiloes.criarItem(d, r, d.loja(loja), 0, "minecraft:bread", 1 + acaso.nextInt(4),
+                        1 + acaso.nextInt(50), acaso.nextBoolean() ? 0 : 100, 1, agora);
+                case 1, 2 -> { if (l != null) Leiloes.lance(d, r, R, eu, l.id(), l.minimo(5) + acaso.nextInt(5) - 1, agora); }
+                case 3 -> { if (l != null) Leiloes.comprar(d, r, R, eu, l.id(), l.imediato(), agora); }
+                case 4 -> { if (l != null) Leiloes.cancelar(d, r, R, d.loja(loja), l.id(), acaso.nextInt(9) == 0, agora); }
+                default -> vendas += Leiloes.encerrarVencidos(d, r, R, agora).size();
+            }
+            if (i % 500 == 0) d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
+            // O que foi comprado volta ao estoque, para o teste nao ficar sem paes.
+            for (UUID g : List.of(ANA, BETO, CAIO)) {
+                int n = entregue(d, g);
+                d.entregas(g).clear();
+                d.entregar(ANA, pao, Armazem.guardar(d.estoque(loja), pao, n));
+            }
+            int paes = Armazem.contar(d.estoque(loja), pao) + entregue(d, ANA);
+            for (Leilao x : d.leiloes()) paes += x.produto().quantidade();
+            t.assertTrue(paes == 20, "paes: " + paes + " na operacao " + i);
+            t.assertTrue(dinheiroTotal(d) == 300_000, "dinheiro: " + dinheiroTotal(d) + " na operacao " + i);
+        }
+        t.assertTrue(vendas > 20, "o teste quase nao encerrou leiloes");
+        t.succeed();
+    }
+
     /** Cada loja tem o proprio estoque, catalogo e livro, mesmo sendo do mesmo dono. */
     @GameTest(template = "vazio")
     public static void lojasDoMesmoDonoSaoSeparadas(GameTestHelper t) {
@@ -225,7 +446,7 @@ public class TestesMercado {
         UUID pao = d.anuncios().iterator().next().id();
         CompoundTag bicho = new CompoundTag();
         bicho.putString("Teste", "eevee");
-        AnuncioItem mon = AnuncioItem.pokemon(ANA, l.id(), new ItemStack(Items.PAPER), bicho, "Eevee", 50);
+        AnuncioItem mon = AnuncioItem.pokemon(ANA, l.id(), new ItemStack(Items.PAPER), bicho, "Eevee", null, 50);
         d.salvarAnuncio(mon);
         t.assertTrue(MercadoItens.comprar(d, R, BETO, pao, 5, 10).ok(), "venda antes de excluir");
         Vitrine fica = Vitrines.colocar(d, ANA, dim, balcao.east(1), 10);
@@ -272,7 +493,7 @@ public class TestesMercado {
         d.estoque(l.id()).setItem(0, new ItemStack(Items.BREAD, 10));
         MercadoItens.anunciar(d, R, l, 0, "minecraft:bread", 4, 10);
         UUID pao = d.anuncios().iterator().next().id();
-        d.salvarAnuncio(AnuncioItem.pokemon(ANA, l.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Eevee", 50));
+        d.salvarAnuncio(AnuncioItem.pokemon(ANA, l.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Eevee", null, 50));
         Vitrine v = Vitrines.colocar(d, ANA, dim, new BlockPos(1, 64, 0), 10);
         t.assertTrue(!Lojas.aceitar(d, lim, d.loja(l.id()), BETO).ok(), "sem oferta");
         t.assertTrue(Lojas.oferecer(d, lim, d.loja(l.id()), "Beto").ok(), "oferecer");
@@ -453,7 +674,7 @@ public class TestesMercado {
         Loja longe = abrir(d, ANA, dim, balcao.east(500));
         Loja outra = abrir(d, BETO, dim, balcao.east(3));
         AnuncioItem pao = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.BREAD), 2, 20);
-        AnuncioItem mon = AnuncioItem.pokemon(ANA, loja.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Torchic", 9);
+        AnuncioItem mon = AnuncioItem.pokemon(ANA, loja.id(), new ItemStack(Items.PAPER), new CompoundTag(), "Torchic", null, 9);
         AnuncioItem maca = AnuncioItem.item(ANA, loja.id(), new ItemStack(Items.APPLE), 1, 7);
         d.salvarAnuncio(mon);
         d.salvarAnuncio(maca);
@@ -519,8 +740,8 @@ public class TestesMercado {
         MercadoData d = novo();
         CompoundTag dados = new CompoundTag();
         dados.putString("Teste", "pikachu");
-        AnuncioItem a = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), dados, "Pikachu", 100);
-        AnuncioItem b = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), dados.copy(), "Eevee", 100);
+        AnuncioItem a = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), dados, "Pikachu", null, 100);
+        AnuncioItem b = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), dados.copy(), "Eevee", null, 100);
         d.salvarAnuncio(a);
         d.salvarAnuncio(b);
         t.assertTrue(!MercadoItens.comprar(d, R, BETO, a.id(), 2, 100).ok(), "so existe um");

@@ -209,12 +209,12 @@ public record EstadoPayload(boolean abrir, Aba aba, DadosLoja loja, String filtr
                 new Resultado(b.readBoolean(), b.readUtf()));
     }
 
-    private static <T> void lista(RegistryFriendlyByteBuf b, List<T> itens, Consumer<T> escritor) {
+    static <T> void lista(RegistryFriendlyByteBuf b, List<T> itens, Consumer<T> escritor) {
         b.writeVarInt(itens.size());
         itens.forEach(escritor);
     }
 
-    private static <T> List<T> lista(RegistryFriendlyByteBuf b, Function<RegistryFriendlyByteBuf, T> leitor) {
+    static <T> List<T> lista(RegistryFriendlyByteBuf b, Function<RegistryFriendlyByteBuf, T> leitor) {
         int n = b.readVarInt();
         List<T> itens = new ArrayList<>();
         for (int i = 0; i < n; i++) itens.add(leitor.apply(b));
