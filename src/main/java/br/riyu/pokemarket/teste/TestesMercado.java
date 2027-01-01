@@ -301,13 +301,16 @@ public class TestesMercado {
         MercadoData d = comCaio();
         CompoundTag bicho = new CompoundTag();
         bicho.putString("Teste", "dragonite");
-        FichaPokemon f = new FichaPokemon(55, true, "dragon", "flying", List.of("gen1"), 45);
+        FichaPokemon f = new FichaPokemon(55, true, "dragon", "flying", List.of("gen1"), 45,
+                List.of(25, 9, 28, 11, 9, 16, 0, 0, 0, 0, 0, 0, 200, 150, 140, 130, 120, 110));
         AnuncioItem p = AnuncioItem.pokemon(ANA, idLoja(d, ANA), new ItemStack(Items.PAPER), bicho, "Dragonite", f, 200);
         Leiloes.publicar(d, p, 0, 1, 0);
         HolderLookup.Provider registros = t.getLevel().registryAccess();
         d = MercadoData.carregar(d.save(new CompoundTag(), registros), registros);
         AnuncioItem lido = d.leilao(p.id()).produto();
-        t.assertTrue(f.equals(lido.ficha()) && bicho.equals(lido.pokemon()), "Pokemon persiste");
+        t.assertTrue(f.equals(lido.ficha()) && bicho.equals(lido.pokemon()), "Pokemon persiste, com os numeros do grafico");
+        t.assertTrue(!new FichaPokemon(5, false, "fire", "", List.of(), 45).completa() && f.completa()
+                && FichaPokemon.DESCONHECIDA.completa(), "ficha antiga e refeita; ilegivel nao tenta de novo");
         FiltroProduto.Raridade padrao = FiltroProduto.Raridade.PADRAO;
         FiltroProduto.Raridade larga = new FiltroProduto.Raridade(List.of(), 45);
         int dragao = TipoPokemon.DRAGON.bit();

@@ -98,12 +98,16 @@ public final class CobblemonPonte {
 
     private static FichaPokemon ficha(Pokemon p) {
         ElementalType segundo = p.getSecondaryType();
+        List<Integer> numeros = new ArrayList<>();
+        for (Stats s : ATRIBUTOS) numeros.add(p.getIvs().getOrDefault(s));
+        for (Stats s : ATRIBUTOS) numeros.add(p.getEvs().getOrDefault(s));
+        for (Stats s : ATRIBUTOS) numeros.add(p.getStat(s));
         return new FichaPokemon(p.getLevel(), p.getShiny(), p.getPrimaryType().getName().toLowerCase(Locale.ROOT),
                 segundo == null ? "" : segundo.getName().toLowerCase(Locale.ROOT), List.copyOf(p.getSpecies().getLabels()),
-                p.getSpecies().getCatchRate());
+                p.getSpecies().getCatchRate(), List.copyOf(numeros));
     }
 
-    /** Para anuncios de antes da 1.4, que nao guardavam a ficha. */
+    /** Para anuncios de versoes que nao guardavam a ficha inteira. */
     public static FichaPokemon ficha(ServerPlayer jogador, CompoundTag dados) {
         try {
             return ficha(Pokemon.Companion.loadFromNBT(jogador.registryAccess(), dados.copy()));

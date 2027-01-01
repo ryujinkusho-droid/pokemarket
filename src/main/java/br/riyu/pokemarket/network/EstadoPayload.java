@@ -23,8 +23,9 @@ public record EstadoPayload(boolean abrir, Aba aba, DadosLoja loja, String filtr
                             MercadoData.Totais totais, int entregas, List<LinhaVitrine> vitrines, int vitrinesUsadas, int maxVitrines,
                             MinhasLojas minhas,                            Resultado resultado)
         implements CustomPacketPayload {
+    /** "numeros" sao os da FichaPokemon; menos de 18 quer dizer sem grafico. */
     public record Linha(UUID id, ItemStack item, int quantidade, long preco, String vendedor, String loja, boolean meu,
-                        boolean pokemon) {
+                        boolean pokemon, List<Integer> numeros) {
         void escrever(RegistryFriendlyByteBuf b) {
             b.writeUUID(id);
             ItemStack.STREAM_CODEC.encode(b, item);
@@ -34,11 +35,12 @@ public record EstadoPayload(boolean abrir, Aba aba, DadosLoja loja, String filtr
             b.writeUtf(loja);
             b.writeBoolean(meu);
             b.writeBoolean(pokemon);
+            lista(b, numeros, b::writeVarInt);
         }
 
         static Linha ler(RegistryFriendlyByteBuf b) {
             return new Linha(b.readUUID(), ItemStack.STREAM_CODEC.decode(b), b.readVarInt(), b.readLong(),
-                    b.readUtf(), b.readUtf(), b.readBoolean(), b.readBoolean());
+                    b.readUtf(), b.readUtf(), b.readBoolean(), b.readBoolean(), lista(b, x -> x.readVarInt()));
         }
     }
 

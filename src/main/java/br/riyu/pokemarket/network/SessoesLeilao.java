@@ -135,6 +135,7 @@ public final class SessoesLeilao {
 
     private static void enviar(ServerPlayer jogador, boolean abrir, Aba aba, Visao v, Resultado r, UUID foco) {
         MercadoData dados = MercadoData.de(jogador.server);
+        Sessoes.completarFichas(jogador, dados);
         RegrasLeilao regras = Config.regrasLeilao();
         UUID eu = jogador.getUUID();
         long agora = System.currentTimeMillis();
@@ -206,7 +207,7 @@ public final class SessoesLeilao {
     private static LinhaLeilao linha(MercadoData dados, RegrasLeilao r, Leilao l, UUID eu, long agora) {
         EstadoPayload.Linha p = Sessoes.linha(dados, l.produto(), eu);
         return new LinhaLeilao(new EstadoPayload.Linha(p.id(), p.item(), p.quantidade(), l.preco(), p.vendedor(), p.loja(),
-                p.meu(), p.pokemon()), l.minimo(r.minimoPorcento()), r.imediato() ? l.imediato() : 0, l.fim() - agora,
+                p.meu(), p.pokemon(), p.numeros()), l.minimo(r.minimoPorcento()), r.imediato() ? l.imediato() : 0, l.fim() - agora,
                 l.lances(), l.extensoes(), eu.equals(l.lider()));
     }
 

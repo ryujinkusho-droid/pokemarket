@@ -1,6 +1,7 @@
 package br.riyu.pokemarket.network;
 
 import br.riyu.pokemarket.PokeMarket;
+import br.riyu.pokemarket.auction.Leilao;
 import br.riyu.pokemarket.config.Config;
 import br.riyu.pokemarket.config.Regras;
 import br.riyu.pokemarket.data.MercadoData;
@@ -402,7 +403,7 @@ public final class Sessoes {
         int minhas = Permissao.de(jogador, loja);
         // Sem permissao, os dados da aba nem saem do servidor.
         Aba aba = pedida.visivel(minhas) ? pedida : Aba.MERCADO;
-        if (f.extra().sobrePokemon()) completarFichas(jogador, dados);
+        completarFichas(jogador, dados);
         FiltroProduto.Raridade criterio = Config.raridade();
         List<AnuncioItem> achados = dados.anuncios().stream()
                 .filter(a -> dados.aVenda(a) && f.aceita(a, criterio)).sorted(f.ordem().comparador).toList();
@@ -427,13 +428,20 @@ public final class Sessoes {
                 aba == Aba.LOJAS ? dadosLojas(jogador, dados) : null, r));
     }
 
-    /** Anuncios de antes da 1.4 ganham a ficha na primeira vez que alguem filtra. */
-    private static void completarFichas(ServerPlayer jogador, MercadoData dados) {
+    /** Anuncios e leiloes de versoes antigas ganham a ficha inteira na primeira vez que alguem os ve. */
+    public static void completarFichas(ServerPlayer jogador, MercadoData dados) {
         if (!PokeMarket.COBBLEMON) return;
         for (AnuncioItem a : List.copyOf(dados.anuncios())) {
-            if (!a.ehPokemon() || a.ficha() != null) continue;
-            dados.salvarAnuncio(a.comFicha(CobblemonPonte.ficha(jogador, a.pokemon())));
+            if (incompleta(a)) dados.salvarAnuncio(a.comFicha(CobblemonPonte.ficha(jogador, a.pokemon())));
         }
+        for (Leilao l : List.copyOf(dados.leiloes())) {
+            AnuncioItem p = l.produto();
+            if (incompleta(p)) dados.salvarLeilao(l.comProduto(p.comFicha(CobblemonPonte.ficha(jogador, p.pokemon()))));
+        }
+    }
+
+    private static boolean incompleta(AnuncioItem a) {
+        return a.ehPokemon() && (a.ficha() == null || !a.ficha().completa());
     }
 
     private static EstadoPayload.DadosLoja dadosLoja(ServerPlayer jogador, MercadoData dados, Loja loja, int minhas,
@@ -465,7 +473,7 @@ public final class Sessoes {
         boolean meu = a.vendedor().equals(eu);
         return new EstadoPayload.Linha(a.id(), a.modelo(), a.quantidade(), a.precoUnitario(),
                 meu || l == null || l.donoVisivel() ? dados.nome(a.vendedor()) : "", dados.nomeLoja(a), meu,
-                a.ehPokemon());
+                a.ehPokemon(), a.ficha() == null ? List.of() : a.ficha().numeros());
     }
 
     /** O time do dono primeiro, se houver Cobblemon, e depois o estoque da loja. */

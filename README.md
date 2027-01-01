@@ -1,4 +1,4 @@
-# PokéMarket 1.5.0 (Quadro 2x2)
+# PokéMarket 1.6.0 (Gráfico de IVs e EVs)
 
 Mercado físico de itens e Pokémon com moeda própria para Minecraft 1.21.1, NeoForge 21.1.235 ou mais novo.
 Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
@@ -73,6 +73,11 @@ esquerda. Quadros antigos, de 1 bloco, crescem sozinhos se houver lugar; se não
   Caixa de Entregas e o dono da loja recebe o valor menos a taxa de 5%. Sem lances, o produto volta e não há taxa.
 - **Cancelar:** só enquanto ninguém deu lance.
 - Loja com leilão ativo não pode ser transferida, e com lances não pode ser excluída.
+
+## Gráfico de IVs, EVs e atributos
+Na ficha de um Pokémon (vitrine, compra e leilão), os botões Dados, IVs, EVs e Atributos trocam o texto por um gráfico de
+hexágono. Nos IVs a borda vale 31, nos EVs 252, e nos atributos o maior valor do próprio Pokémon. Na compra, ele aparece
+ao lado do preço, se a janela tiver largura.
 
 ## Filtros
 Valem no mercado e nos leilões, todos juntos: nível, tipos, preço e raridade. Shiny, tipos, lendário, mítico,

@@ -21,6 +21,7 @@ public class TelaConsulta extends Screen {
 
     private VitrinePayloads.Ver dados;
     private UUID escolhido;
+    private Atributos.Pagina paginaDaFicha = Atributos.Pagina.DADOS;
     private int x, y, w, h;
     private int relogio;
 
@@ -51,6 +52,12 @@ public class TelaConsulta extends Screen {
                 Produto.texto(l != null && l.meu() ? "botao.seu" : "botao.comprar"), false, b -> pedir(
                 AcaoPayload.Tipo.VER_ANUNCIO, escolhido));
         comprar.active = l != null && !l.meu();
+        if (Atributos.tem(l)) {
+            for (Botao b : Atributos.botoes(font, x + 102, y + 42 + Produto.ABAS, paginaDaFicha, true, p -> {
+                paginaDaFicha = p;
+                rebuildWidgets();
+            })) addRenderableWidget(b);
+        }
         addRenderableWidget(comprar);
         addRenderableWidget(new Botao(x + 8, y + h - 24, 84, 16, Produto.texto("botao.fechar"), false, b -> onClose()));
     }
@@ -111,7 +118,7 @@ public class TelaConsulta extends Screen {
         }
         Linha l = produto();
         if (l == null) g.drawCenteredString(font, Produto.texto("vazio.vitrine"), x + w / 2 + 45, y + 90, Cores.SUAVE);
-        else Produto.desenharFicha(g, font, l, x + 102, y + 42, w - 112, y + h - 28);
+        else Produto.desenharFicha(g, font, l, paginaDaFicha, x + 102, y + 42, w - 112, y + h - 28);
         if (foco >= 0) g.renderTooltip(font, dados.produtos().get(foco).item(), mx, my);
     }
 

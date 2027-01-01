@@ -218,6 +218,7 @@ public final class Vitrines {
     /** Consulta do visitante. "abrir" false so atualiza a tela que ja esta aberta. */
     public static void mostrar(ServerPlayer jogador, BlockPos pos, boolean abrir) {
         MercadoData dados = MercadoData.de(jogador.server);
+        Sessoes.completarFichas(jogador, dados);
         Vitrine v = jogador.level().getBlockEntity(pos) instanceof MostruarioBlockEntity m ? m.registro(dados) : null;
         if (v == null || !v.ativa()) {
             if (abrir) avisar(jogador, "vitrine_fechada");

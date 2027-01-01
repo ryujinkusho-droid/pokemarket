@@ -56,6 +56,7 @@ public class TelaLeiloes extends Screen {
 
     /** Leilao aberto, ou null na lista. */
     private UUID visto;
+    private Atributos.Pagina paginaDaFicha = Atributos.Pagina.DADOS;
     private LinhaFim encerrado;
     private String valor = "";
     /** Lance ou compra esperando o segundo clique; null se nenhum. */
@@ -262,6 +263,12 @@ public class TelaLeiloes extends Screen {
 
     private void montarDetalhe(LinhaLeilao l) {
         voltar();
+        if (Atributos.tem(l.produto())) {
+            for (Botao b : Atributos.botoes(font, x + 8, topo + Produto.ABAS, paginaDaFicha, true, p -> {
+                paginaDaFicha = p;
+                rebuildWidgets();
+            })) addRenderableWidget(b);
+        }
         int dx = direita();
         int dw = w / 2 - 14;
         if (l.produto().meu() || aba == Aba.MEUS) {
@@ -483,7 +490,7 @@ public class TelaLeiloes extends Screen {
     }
 
     private void desenharDetalhe(GuiGraphics g, LinhaLeilao l) {
-        Produto.desenharFicha(g, font, l.produto(), x + 8, topo, w / 2 - 14, base - 20);
+        Produto.desenharFicha(g, font, l.produto(), paginaDaFicha, x + 8, topo, w / 2 - 14, base - 20);
         int dx = direita();
         g.fill(dx - 7, topo, dx - 6, base - 20, Cores.BORDA);
         Component[] linhas = {Produto.texto("leilao.falta", falta(l)),

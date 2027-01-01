@@ -55,6 +55,7 @@ public class TelaMercado extends Screen {
     private int esperaBusca = -1;
 
     private Linha comprando;
+    private Atributos.Pagina paginaDoGrafico = Atributos.Pagina.IVS;
     private LinhaEstoque vendendo;
     /** Anuncio com o preco sendo trocado. */
     private Linha reajustando;
@@ -213,7 +214,18 @@ public class TelaMercado extends Screen {
         });
     }
 
+    /** Em janelas estreitas nao ha lugar ao lado do preco, e o grafico fica de fora. */
+    private boolean comGrafico() {
+        return w >= 340 && Atributos.tem(comprando);
+    }
+
     private void montarCompra() {
+        if (comGrafico()) {
+            for (Botao b : Atributos.botoes(font, x + 212, topo + 30, paginaDoGrafico, false, p -> {
+                paginaDoGrafico = p;
+                rebuildWidgets();
+            })) addRenderableWidget(b);
+        }
         campo(x + 90, topo + 72, 60, quantidade, 4, "quantidade", s -> quantidade = s).setFilter(TelaMercado::numero);
         addRenderableWidget(new Botao(x + 154, topo + 72, 50, 16, texto("botao.maximo"), false, b -> {
             long cabe = comprando.preco() <= 0 ? 1 : estado.saldo() / comprando.preco();
@@ -740,6 +752,7 @@ public class TelaMercado extends Screen {
 
     private ItemStack desenharCompra(GuiGraphics g, int mx, int my) {
         Linha l = comprando;
+        int limite = comGrafico() ? 154 : w - 62;
         g.fill(x + 8, topo, x + 44, topo + 36, Cores.LINHA);
         g.pose().pushPose();
         g.pose().translate(x + 10, topo + 2, 0);
@@ -747,14 +760,17 @@ public class TelaMercado extends Screen {
         g.renderItem(l.item(), 0, 0);
         g.pose().popPose();
         g.drawString(font, cortar(l.item().getHoverName(), w - 62), x + 52, topo + 2, Cores.BRANCO);
-        g.drawString(font, texto("estabelecimento", l.loja()), x + 52, topo + 14, Cores.SUAVE);
+        g.drawString(font, cortar(texto("estabelecimento", l.loja()), limite), x + 52, topo + 14, Cores.SUAVE);
         g.drawString(font, texto("disponivel", l.quantidade()), x + 52, topo + 26, Cores.SUAVE);
-        if (!l.vendedor().isEmpty()) g.drawString(font, texto("vendedor", l.vendedor()), x + 52, topo + 38, Cores.SUAVE);
+        if (!l.vendedor().isEmpty()) g.drawString(font, cortar(texto("vendedor", l.vendedor()), limite), x + 52, topo + 38, Cores.SUAVE);
         g.drawString(font, texto("preco_unidade", dinheiro(l.preco())), x + 10, topo + 54, Cores.OURO);
         g.drawString(font, texto("campo.quantidade"), x + 10, topo + 76, Cores.BRANCO);
         long total = ler(quantidade) * l.preco();
         g.drawString(font, texto("total", dinheiro(total)), x + 10, topo + 98,
                 total <= estado.saldo() ? Cores.VERDE : Cores.VERMELHO);
+        if (comGrafico()) {
+            Atributos.desenhar(g, font, l, paginaDoGrafico, x + 212, topo + 46, w - 220, base - 24 - topo - 46);
+        }
         return dentro(mx, my, x + 8, topo, 36, 36) ? l.item() : ItemStack.EMPTY;
     }
 

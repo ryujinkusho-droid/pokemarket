@@ -10,6 +10,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
 
 /** Ficha de um produto, usada na consulta da vitrine. */
@@ -29,8 +30,12 @@ final class Produto {
         return texto("categoria." + c.name().toLowerCase(Locale.ROOT));
     }
 
-    /** Dados comerciais e depois a descricao que o proprio jogo daria ao passar o mouse. */
-    static void desenharFicha(GuiGraphics g, Font fonte, Linha l, int x, int y, int largura, int fundo) {
+    /** Onde ficam os botoes de pagina, abaixo da imagem. */
+    static final int ABAS = 39;
+
+    /** Dados comerciais e a descricao que o proprio jogo daria ao passar o mouse, ou um grafico do Pokemon. */
+    static void desenharFicha(GuiGraphics g, Font fonte, Linha l, Atributos.Pagina pagina, int x, int y, int largura,
+                              int fundo) {
         g.fill(x, y, x + 36, y + 36, Cores.LINHA);
         g.pose().pushPose();
         g.pose().translate(x + 2, y + 2, 0);
@@ -44,6 +49,11 @@ final class Produto {
             ly += 10;
         }
         g.drawString(fonte, texto("preco_curto", dinheiro(l.preco())), x + 42, y + 26, Cores.OURO);
+        boolean grafico = Atributos.tem(l);
+        if (grafico && pagina != Atributos.Pagina.DADOS) {
+            Atributos.desenhar(g, fonte, l, pagina, x, y + ABAS + 15, largura, fundo - y - ABAS - 15);
+            return;
+        }
         List<Component> linhas = new ArrayList<>();
         linhas.add(texto("disponivel", l.quantidade()));
         linhas.add(texto("estabelecimento", l.loja()));
@@ -52,11 +62,14 @@ final class Produto {
         if (!l.pokemon()) {
             linhas.add(texto("raridade_e", texto("raridade." + l.item().getRarity().name().toLowerCase(Locale.ROOT))));
         }
-        ly = y + 41;
+        ly = y + (grafico ? ABAS + 17 : 41);
         for (Component c : linhas) ly = quebrar(g, fonte, c, x, ly, largura, fundo, Cores.SUAVE);
         ly += 3;
         List<Component> descricao = Screen.getTooltipFromItem(Minecraft.getInstance(), l.item());
         for (int i = 1; i < descricao.size(); i++) {
+            // IVs e EVs ja tem pagina propria.
+            if (grafico && descricao.get(i).getContents() instanceof TranslatableContents t
+                    && (t.getKey().equals("pokemarket.pokemon.ivs") || t.getKey().equals("pokemarket.pokemon.evs"))) continue;
             ly = quebrar(g, fonte, descricao.get(i), x, ly, largura, fundo, Cores.BRANCO);
         }
     }
