@@ -4,6 +4,7 @@ import br.riyu.pokemarket.auction.Leilao;
 import br.riyu.pokemarket.data.MercadoData;
 import br.riyu.pokemarket.itemmarket.AnuncioItem;
 import br.riyu.pokemarket.registry.BlocoMercado;
+import br.riyu.pokemarket.registry.BlocoQuadro;
 import br.riyu.pokemarket.registry.Funcao;
 import br.riyu.pokemarket.registry.Registros;
 import java.util.ArrayList;
@@ -98,7 +99,9 @@ public class MostruarioBlockEntity extends BlockEntity {
     }
 
     public void tick() {
-        if (relogio++ % INTERVALO == 0 && level instanceof ServerLevel sl) atualizar(MercadoData.de(sl.getServer()));
+        if (relogio++ % INTERVALO != 0 || !(level instanceof ServerLevel sl)) return;
+        atualizar(MercadoData.de(sl.getServer()));
+        if (quadro()) BlocoQuadro.crescer(sl, getBlockPos(), getBlockState());
     }
 
     public void atualizar(MercadoData dados) {
@@ -112,7 +115,7 @@ public class MostruarioBlockEntity extends BlockEntity {
     }
 
     private static List<Exposto> leiloes(MercadoData dados) {
-        return dados.leiloes().stream().sorted(Comparator.comparingLong(Leilao::fim)).limit(4)
+        return dados.leiloes().stream().sorted(Comparator.comparingLong(Leilao::fim)).limit(6)
                 .map(l -> new Exposto(l.id(), l.produto().modelo(), l.produto().quantidade(), l.preco(), l.fim()))
                 .toList();
     }

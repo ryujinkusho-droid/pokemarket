@@ -6,7 +6,17 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "pokemarket:quadro_leiloes"
+          "name": "pokemarket:quadro_leiloes",
+          "conditions": [
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "pokemarket:quadro_leiloes",
+              "properties": {
+                "half": "lower",
+                "direita": "false"
+              }
+            }
+          ]
         }
       ]
     }

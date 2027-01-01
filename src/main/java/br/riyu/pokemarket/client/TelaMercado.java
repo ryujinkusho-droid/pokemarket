@@ -10,7 +10,6 @@ import br.riyu.pokemarket.network.EstadoPayload;
 import br.riyu.pokemarket.network.EstadoPayload.Linha;
 import br.riyu.pokemarket.network.EstadoPayload.LinhaEstoque;
 import br.riyu.pokemarket.network.Filtro;
-import br.riyu.pokemarket.network.LeilaoPayloads;
 import br.riyu.pokemarket.shops.ImagemPronta;
 import br.riyu.pokemarket.shops.Permissao;
 import br.riyu.pokemarket.shops.Ramo;
@@ -189,11 +188,6 @@ public class TelaMercado extends Screen {
                 pagina = 0;
                 consultar();
             }));
-        } else {
-            addRenderableWidget(new Botao(x + 6, base - 15, 90, 14, texto("titulo.leiloes"), false, b ->
-                    PacketDistributor.sendToServer(new LeilaoPayloads.Pedido(UUID.randomUUID(), LeilaoPayloads.Tipo.ABRIR,
-                            AcaoPayload.SEM_ALVO, 0, 0, 0, 0, 0, "", LeilaoPayloads.Aba.ATIVOS,
-                            LeilaoPayloads.Visao.INICIAL))));
         }
         addRenderableWidget(new Botao(x + w - 76, base - 15, 70, 14, texto("botao.filtros"),
                 !extra.equals(FiltroProduto.NENHUM), b -> minecraft.setScreen(new TelaFiltros(this, extra, f -> {

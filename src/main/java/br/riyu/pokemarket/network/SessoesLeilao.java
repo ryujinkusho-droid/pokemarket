@@ -29,7 +29,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Atende a tela de leiloes. Usa a mesma sessao do mercado: longe do quadro ou do balcao, nada e aceito. */
+/** Atende a tela de leiloes. Usa a mesma sessao do mercado: longe do quadro, nada e aceito. */
 public final class SessoesLeilao {
     private static final long UMA_HORA = 3_600_000L;
     private static final Requisicoes REQUISICOES = new Requisicoes();
@@ -45,8 +45,8 @@ public final class SessoesLeilao {
     }
 
     static void tratar(ServerPlayer jogador, Pedido p) {
-        if (!Sessoes.noBalcao(jogador)) {
-            jogador.displayClientMessage(Component.translatable("pokemarket.msg.longe"), true);
+        if (!Sessoes.noQuadro(jogador)) {
+            jogador.displayClientMessage(Component.translatable("pokemarket.msg.longe_quadro"), true);
             return;
         }
         MercadoData dados = MercadoData.de(jogador.server);
@@ -55,7 +55,9 @@ public final class SessoesLeilao {
         UUID eu = jogador.getUUID();
         long agora = System.currentTimeMillis();
         Resultado resposta = Resultado.NADA;
-        if (p.tipo() != LeilaoPayloads.Tipo.CONSULTAR && p.tipo() != LeilaoPayloads.Tipo.ABRIR) {
+        if (p.tipo() == LeilaoPayloads.Tipo.TROCAR_LOJA) {
+            trocarLoja(jogador, dados);
+        } else if (p.tipo() != LeilaoPayloads.Tipo.CONSULTAR) {
             if (!REQUISICOES.primeiraVez(eu, p.requisicao())) return;
             Loja loja = Sessoes.lojaAqui(jogador, dados);
             boolean pode = Permissao.ANUNCIOS.tem(jogador, loja);
@@ -72,7 +74,22 @@ public final class SessoesLeilao {
             };
             if (resposta.ok() && antes != null) avisarOutros(jogador, antes, p.tipo());
         }
-        enviar(jogador, p.tipo() == LeilaoPayloads.Tipo.ABRIR, p.aba(), p.visao(), resposta, p.alvo());
+        enviar(jogador, false, p.aba(), p.visao(), resposta, p.alvo());
+    }
+
+    /** Lojas em que o jogador pode criar leiloes, como dono ou funcionario. */
+    private static List<Loja> lojas(ServerPlayer jogador, MercadoData dados) {
+        return dados.lojas().stream().filter(l -> l.permissoes(jogador.getUUID()) != 0
+                && Permissao.ANUNCIOS.tem(jogador, l)).toList();
+    }
+
+    private static void trocarLoja(ServerPlayer jogador, MercadoData dados) {
+        List<Loja> minhas = lojas(jogador, dados);
+        if (minhas.isEmpty()) return;
+        Loja atual = Sessoes.lojaAqui(jogador, dados);
+        int i = 0;
+        while (i < minhas.size() && (atual == null || !minhas.get(i).id().equals(atual.id()))) i++;
+        Sessoes.gerir(jogador, minhas.get((i + 1) % minhas.size()).id());
     }
 
     /** Vale a permissao na loja do leilao, nao na loja em que o jogador esta. */
@@ -144,7 +161,8 @@ public final class SessoesLeilao {
         Leilao visto = dados.leilao(foco);
         int paginas = Math.max(1, (total + porPagina - 1) / porPagina);
         PacketDistributor.sendToPlayer(jogador, new Estado(abrir, aba, dados.carteiras().saldo(eu),
-                cria ? loja.nome() : "", regras.taxaPorcento(), regras.imediato(), regras.horas(), linhas,
+                cria ? loja.nome() : "", regras.taxaPorcento(), regras.imediato(),
+                lojas(jogador, dados).size() > (cria ? 1 : 0), regras.horas(), linhas,
                 Math.min(v.filtro().pagina(), paginas - 1), paginas,
                 visto == null || visto.fim() <= agora ? List.of() : List.of(linha(dados, regras, visto, eu, agora)),
                 aba == Aba.CRIAR && cria ? Sessoes.vendaveis(jogador, dados, loja) : List.of(), historico, r));

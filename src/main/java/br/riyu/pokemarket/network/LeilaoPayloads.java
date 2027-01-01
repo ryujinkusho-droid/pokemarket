@@ -22,7 +22,7 @@ public final class LeilaoPayloads {
 
     public enum Passado { TODOS, MEUS_LEILOES, MEUS_LANCES, VENCI, SEM_VENCEDOR }
 
-    public enum Tipo { ABRIR, CONSULTAR, CRIAR_ITEM, CRIAR_POKEMON, LANCE, COMPRAR, CANCELAR }
+    public enum Tipo { CONSULTAR, TROCAR_LOJA, CRIAR_ITEM, CRIAR_POKEMON, LANCE, COMPRAR, CANCELAR }
 
     /** Como a lista deve vir. "acabando" mostra so os que terminam em menos de 1 hora. */
     public record Visao(Filtro filtro, Ordem ordem, boolean soImediato, boolean acabando, Passado passado) {
@@ -119,7 +119,7 @@ public final class LeilaoPayloads {
     }
 
     /** @param loja loja em que um leilao novo entra; vazio se o jogador nao pode criar */
-    public record Estado(boolean abrir, Aba aba, long saldo, String loja, int taxa, boolean permiteImediato,
+    public record Estado(boolean abrir, Aba aba, long saldo, String loja, int taxa, boolean permiteImediato, boolean variasLojas,
                          List<Integer> horas, List<LinhaLeilao> linhas, int pagina, int paginas,
                          List<LinhaLeilao> destaque, List<LinhaEstoque> estoque, List<LinhaFim> historico,
                          Resultado resultado) implements CustomPacketPayload {
@@ -131,6 +131,7 @@ public final class LeilaoPayloads {
             b.writeUtf(p.loja);
             b.writeVarInt(p.taxa);
             b.writeBoolean(p.permiteImediato);
+            b.writeBoolean(p.variasLojas);
             EstadoPayload.lista(b, p.horas, b::writeVarInt);
             EstadoPayload.lista(b, p.linhas, l -> l.escrever(b));
             b.writeVarInt(p.pagina);
@@ -141,7 +142,7 @@ public final class LeilaoPayloads {
             b.writeBoolean(p.resultado.ok());
             b.writeUtf(p.resultado.chave());
         }, b -> new Estado(b.readBoolean(), b.readEnum(Aba.class), b.readLong(), b.readUtf(), b.readVarInt(),
-                b.readBoolean(), EstadoPayload.lista(b, x -> x.readVarInt()), EstadoPayload.lista(b, LinhaLeilao::ler),
+                b.readBoolean(), b.readBoolean(), EstadoPayload.lista(b, x -> x.readVarInt()), EstadoPayload.lista(b, LinhaLeilao::ler),
                 b.readVarInt(), b.readVarInt(), EstadoPayload.lista(b, LinhaLeilao::ler),
                 EstadoPayload.lista(b, LinhaEstoque::ler), EstadoPayload.lista(b, LinhaFim::ler),
                 new Resultado(b.readBoolean(), b.readUtf())));

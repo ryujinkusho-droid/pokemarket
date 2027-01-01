@@ -26,7 +26,8 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
     private static final float TAMANHO_POKEMON = 0.6F;
     /** O Cobblemon achata a profundidade do Pokemon em forma de item; isto devolve o volume para ele girar. */
     private static final float PROFUNDIDADE = 4.6F;
-    private static final float[][] QUADRO = {{11.2F, 11.9F}, {4.8F, 11.9F}, {11.2F, 6.7F}, {4.8F, 6.7F}};
+    /** Um por pergaminho, a partir do bloco da base: o quadro se estende para os x negativos. */
+    private static final float[][] QUADRO = {{8, 23}, {0, 23}, {-8, 23}, {8, 12.2F}, {0, 12.2F}, {-8, 12.2F}};
 
     private final Font fonte;
 
@@ -61,7 +62,7 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
                 pose.translate(0, 0.25F * TAMANHO_POKEMON, 0);
                 pose.scale(TAMANHO_POKEMON, TAMANHO_POKEMON, TAMANHO_POKEMON * PROFUNDIDADE);
             } else {
-                float s = quadro ? 0.17F : 0.28F;
+                float s = quadro ? 0.31F : 0.28F;
                 pose.scale(s, s, quadro ? 0.02F : s);
             }
             Minecraft.getInstance().getItemRenderer().renderStatic(e.item(), pokemon ? ItemDisplayContext.GROUND
@@ -70,20 +71,21 @@ class MostruarioRenderer implements BlockEntityRenderer<MostruarioBlockEntity> {
             pose.popPose();
             if (e.preco() <= 0) continue;
             preco(pose, buffer, luz, String.format(Locale.GERMANY, "%,d", e.preco()), px,
-                    quadro ? py - 1.7F : pokemon ? 19.6F : 8.8F, quadro ? 6.55F : 0.2F, quadro ? 0xFF3A2412 : 0xFFFFD98A,
-                    pokemon ? 0.7F : 0.24F, 0.0085F);
+                    quadro ? py - 2.9F : pokemon ? 19.6F : 8.8F, quadro ? 6.55F : 0.2F, quadro ? 0xFF3A2412 : 0xFFFFD98A,
+                    pokemon ? 0.7F : quadro ? 0.42F : 0.24F, quadro ? 0.011F : 0.0085F);
             if (e.fim() > 0) {
-                preco(pose, buffer, luz, Tempo.curto(e.fim() - System.currentTimeMillis()), px, py - 2.85F, 6.55F,
-                        0xFF7A2318, 0.3F, 0.006F);
+                preco(pose, buffer, luz, Tempo.curto(e.fim() - System.currentTimeMillis()), px, py - 4.6F, 6.55F,
+                        0xFF7A2318, 0.42F, 0.009F);
             }
         }
         pose.popPose();
     }
 
-    /** A vitrine passa do proprio bloco: sem isto, sumiria ao olhar so para a parte de cima. */
+    /** Os dois passam do proprio bloco: sem isto, sumiriam ao olhar so para as outras partes. */
     @Override
     public AABB getRenderBoundingBox(MostruarioBlockEntity be) {
-        return new AABB(be.getBlockPos()).expandTowards(0, 1, 0);
+        AABB area = new AABB(be.getBlockPos()).expandTowards(0, 1, 0);
+        return be.quadro() ? area.inflate(1, 0, 1) : area;
     }
 
     private void preco(PoseStack pose, MultiBufferSource buffer, int luz, String texto, float px, float py, float pz,

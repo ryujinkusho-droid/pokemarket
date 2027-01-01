@@ -9,8 +9,8 @@ public enum Funcao {
         return this == VITRINE || this == QUADRO_LEILOES;
     }
 
-    /** Blocos a partir dos quais da para usar a tela do mercado. */
+    /** Blocos da tela do mercado. O quadro so abre leiloes, e eles so abrem nele. */
     public boolean abreMercado() {
-        return this != CAIXA_ENTREGAS;
+        return this == BALCAO || this == VITRINE;
     }
 }

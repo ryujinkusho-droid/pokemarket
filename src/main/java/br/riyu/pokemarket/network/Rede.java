@@ -13,7 +13,7 @@ public final class Rede {
     private Rede() {}
 
     public static void registrar(RegisterPayloadHandlersEvent evento) {
-        PayloadRegistrar r = evento.registrar("6");
+        PayloadRegistrar r = evento.registrar("7");
         r.playToServer(AcaoPayload.TYPE, AcaoPayload.CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer jogador) Sessoes.tratar(jogador, p);
         });

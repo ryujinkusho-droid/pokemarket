@@ -416,5 +416,7 @@
   "pokemarket.msg.leilao_venceu": "You won the auction for %s! Collect it at the Delivery Box.",
   "pokemarket.msg.leilao_sem_lances": "Your auction for %s ended with no bids. The product is back.",
   "pokemarket.cmd.leilao": "%1$s: %2$s by %3$s, %4$s PC, bids %5$s, %6$s min left",
-  "pokemarket.cmd.sem_leiloes": "No auction found"
+  "pokemarket.cmd.sem_leiloes": "No auction found",
+  "pokemarket.botao.trocar_loja": "Switch shop",
+  "pokemarket.msg.longe_quadro": "Get back to the Auction Board"
 }

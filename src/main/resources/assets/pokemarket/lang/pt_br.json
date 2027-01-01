@@ -416,5 +416,7 @@
   "pokemarket.msg.leilao_venceu": "Você ganhou o leilão de %s! Retire na Caixa de Entregas.",
   "pokemarket.msg.leilao_sem_lances": "Seu leilão de %s acabou sem lances. O produto voltou.",
   "pokemarket.cmd.leilao": "%1$s: %2$s de %3$s, %4$s PC, lances %5$s, faltam %6$s min",
-  "pokemarket.cmd.sem_leiloes": "Nenhum leilão encontrado"
+  "pokemarket.cmd.sem_leiloes": "Nenhum leilão encontrado",
+  "pokemarket.botao.trocar_loja": "Trocar loja",
+  "pokemarket.msg.longe_quadro": "Volte para perto do Quadro de Leilões"
 }

@@ -38,7 +38,8 @@ public final class Registros {
     public static final DeferredBlock<BlocoMercado> CAIXA_ENTREGAS = bloco("caixa_entregas", Funcao.CAIXA_ENTREGAS, 0);
     public static final DeferredBlock<BlocoVitrine> VITRINE = BLOCOS.registerBlock("vitrine", BlocoVitrine::new,
             propriedades(11).strength(2.5F, 1200.0F).pushReaction(PushReaction.BLOCK));
-    public static final DeferredBlock<BlocoMercado> QUADRO_LEILOES = bloco("quadro_leiloes", Funcao.QUADRO_LEILOES, 0);
+    public static final DeferredBlock<BlocoQuadro> QUADRO_LEILOES = BLOCOS.registerBlock("quadro_leiloes",
+            BlocoQuadro::new, propriedades(9).pushReaction(PushReaction.BLOCK));
     public static final DeferredBlock<PlacaGuilda> PLACA = BLOCOS.registerBlock("placa_guilda", PlacaGuilda::new,
             propriedades(0).strength(1.5F, 1200.0F).noCollission());
 
@@ -59,6 +60,7 @@ public final class Registros {
 
     static {
         ITENS.registerSimpleBlockItem(VITRINE);
+        ITENS.registerSimpleBlockItem(QUADRO_LEILOES);
         ITENS.registerSimpleBlockItem(PLACA);
         // Blocos da 1.0.0 que viraram parte do balcao: em mundos antigos, eles aparecem como balcao.
         for (String antigo : new String[] {"livro_caixa", "estoque"}) {

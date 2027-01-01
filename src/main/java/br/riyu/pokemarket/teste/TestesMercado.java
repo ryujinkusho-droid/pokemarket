@@ -22,6 +22,7 @@ import br.riyu.pokemarket.shops.Comerciante;
 import br.riyu.pokemarket.shops.Contratacao;
 import br.riyu.pokemarket.shops.MostruarioBlockEntity;
 import br.riyu.pokemarket.data.ImagensData;
+import br.riyu.pokemarket.registry.BlocoQuadro;
 import br.riyu.pokemarket.registry.BlocoVitrine;
 import br.riyu.pokemarket.shops.Brasoes;
 import br.riyu.pokemarket.shops.Equipe;
@@ -631,6 +632,31 @@ public class TestesMercado {
             t.assertTrue(BuiltInRegistries.BLOCK.get(PokeMarket.id(antigo)) == Registros.BALCAO.get(),
                     antigo + " da 1.0.0 precisa virar balcao");
         }
+        t.succeed();
+    }
+
+    /** Quebrar qualquer uma das 4 partes tira todas e solta um item so. Um quadro antigo, de 1 bloco, cresce. */
+    @GameTest(template = "vazio")
+    public static void quadroDeDoisPorDois(GameTestHelper t) {
+        BlockPos p = new BlockPos(1, 1, 1);
+        BlockPos[] partes = {p, p.west(), p.above(), p.west().above()};
+        BlockState base = Registros.QUADRO_LEILOES.get().defaultBlockState();
+        for (BlockPos quebrar : partes) {
+            t.setBlock(p, base);
+            Registros.QUADRO_LEILOES.get().setPlacedBy(t.getLevel(), t.absolutePos(p), base, null, ItemStack.EMPTY);
+            for (BlockPos x : partes) {
+                t.assertBlockPresent(Registros.QUADRO_LEILOES.get(), x);
+                t.assertTrue(BlocoQuadro.base(t.getBlockState(x), t.absolutePos(x)).equals(t.absolutePos(p)), "base de " + x);
+            }
+            t.getLevel().destroyBlock(t.absolutePos(quebrar), true);
+            for (BlockPos x : partes) t.assertBlockPresent(Blocks.AIR, x);
+        }
+        int soltos = t.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(t.absolutePos(p)).inflate(3)).stream()
+                .filter(e -> e.getItem().is(Registros.QUADRO_LEILOES.asItem())).mapToInt(e -> e.getItem().getCount()).sum();
+        t.assertTrue(soltos == 4, "4 quadros quebrados soltaram " + soltos);
+        t.setBlock(p, base);
+        BlocoQuadro.crescer(t.getLevel(), t.absolutePos(p), base);
+        for (BlockPos x : partes) t.assertBlockPresent(Registros.QUADRO_LEILOES.get(), x);
         t.succeed();
     }
 

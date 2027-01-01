@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -72,7 +73,7 @@ public final class Sessoes {
             case BALCAO -> abrirTela(jogador, pos);
             case VITRINE -> usarVitrine(jogador, pos);
             case QUADRO_LEILOES -> {
-                // No quadro, quem tem loja ja pode criar leilao por ela; da para trocar em Minhas Lojas.
+                // No quadro, quem tem loja ja pode criar leilao por ela; da para trocar na aba Criar.
                 Loja minha = dados.lojasDe(jogador.getUUID()).stream().filter(l -> !l.excluindo()).findFirst().orElse(null);
                 ABERTAS.put(jogador.getUUID(), new Sessao(jogador.level().dimension(), pos.immutable(),
                         minha == null ? null : minha.id()));
@@ -138,14 +139,22 @@ public final class Sessoes {
                 }, Component.translatable("pokemarket.titulo.estoque")));
     }
 
-    static boolean noBalcao(ServerPlayer jogador) {
+    private static boolean noBalcao(ServerPlayer jogador) {
+        return perto(jogador, Funcao::abreMercado);
+    }
+
+    static boolean noQuadro(ServerPlayer jogador) {
+        return perto(jogador, f -> f == Funcao.QUADRO_LEILOES);
+    }
+
+    private static boolean perto(ServerPlayer jogador, Predicate<Funcao> aceita) {
         Sessao s = ABERTAS.get(jogador.getUUID());
         if (s == null || jogador.isSpectator() || !jogador.isAlive()) return false;
         // Com o estoque ou um bau aberto, o pedido nao pode ter vindo da nossa tela.
         if (jogador.containerMenu != jogador.inventoryMenu) return false;
         return jogador.level().dimension().equals(s.dimensao()) && jogador.canInteractWithBlock(s.pos(), 4.0)
                 && jogador.level().getBlockState(s.pos()).getBlock() instanceof BlocoMercado b
-                && b.funcao.abreMercado();
+                && aceita.test(b.funcao);
     }
 
     static void tratar(ServerPlayer jogador, AcaoPayload p) {
@@ -162,10 +171,6 @@ public final class Sessoes {
         if (p.tipo() == AcaoPayload.Tipo.ABRIR_ESTOQUE) {
             if (Permissao.ESTOQUE.em(minhas)) abrirEstoque(jogador, dados, loja.id());
             else enviar(jogador, false, p.aba(), p.filtro(), Resultado.erro("sem_permissao_loja"), p.alvo());
-            return;
-        }
-        if (p.tipo() == AcaoPayload.Tipo.ABRIR_MERCADO) {
-            enviar(jogador, true, Aba.MERCADO, Filtro.INICIAL, Resultado.NADA, AcaoPayload.SEM_ALVO);
             return;
         }
         if (p.tipo() == AcaoPayload.Tipo.GERENCIAR) {
@@ -222,7 +227,7 @@ public final class Sessoes {
         return Permissao.de(jogador, escolhida) != 0 ? escolhida : dados.lojaEm(Brasoes.dimensao(jogador), s.pos());
     }
 
-    private static void gerir(ServerPlayer jogador, UUID loja) {
+    static void gerir(ServerPlayer jogador, UUID loja) {
         ABERTAS.computeIfPresent(jogador.getUUID(), (id, s) -> new Sessao(s.dimensao(), s.pos(), loja));
     }
 

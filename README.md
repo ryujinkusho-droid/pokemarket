@@ -1,4 +1,4 @@
-# PokéMarket 1.4.0 (Leilões)
+# PokéMarket 1.5.0 (Quadro 2x2)
 
 Mercado físico de itens e Pokémon com moeda própria para Minecraft 1.21.1, NeoForge 21.1.235 ou mais novo.
 Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
@@ -8,7 +8,7 @@ Precisa estar no servidor e em cada jogador. O Cobblemon é opcional.
 | Balcão de Vendas | Compra, venda, estoque, anúncios, vitrines, equipe, livro-caixa e carteira |
 | Comerciante | Atendente do balcão. Clicar nele abre a mesma tela |
 | Vitrine | 2 blocos de altura. Em cima 1 Pokémon, embaixo 3 itens, girando; os visitantes clicam para ver a ficha e comprar |
-| Quadro de Leilões | Mostra os 4 leilões que acabam primeiro, com lance e tempo. Clique para dar lance, criar e ver o histórico |
+| Quadro de Leilões | 2x2 blocos. Mostra os 6 leilões que acabam primeiro, com lance e tempo. Clique para dar lance, criar e ver o histórico |
 | Caixa de Entregas | Clique para retirar o que não coube no inventário, no time ou no PC |
 | Placa da Guilda | Mostra o brasão da loja: 24 imagens prontas ou um PNG seu |
 
@@ -62,9 +62,11 @@ Cada jogador pode ter 10. Vitrine quebrada fica guardada com a configuração e 
 colocar outra, ou pode ser excluída na aba Vitrines.
 
 ## Leilões
-Abra pelo Quadro de Leilões ou pelo botão Leilões do balcão.
+Abrem só no Quadro de Leilões, e o mercado só no balcão. O quadro ocupa 2x2 blocos: o bloco clicado é o canto de baixo à
+esquerda. Quadros antigos, de 1 bloco, crescem sozinhos se houver lugar; se não houver, caem como item.
 - **Criar:** aba Criar, com um item do estoque da loja ou um Pokémon seu, lance inicial, 1, 6, 12 ou 24 horas e compra
   imediata opcional. O produto sai do estoque ou do time até o fim. Exige loja própria ou permissão de Anúncios.
+  Quem tem mais de uma escolhe em Trocar loja.
 - **Lance:** o valor sai da carteira na hora e volta inteiro se alguém cobrir. Cada lance precisa passar o anterior em
   5%, arredondado para cima. Lance no último minuto soma 1 minuto.
 - **Fim:** acontece sozinho, mesmo com todos offline; o tempo também conta com o servidor desligado. O vencedor retira na

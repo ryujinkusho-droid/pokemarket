@@ -213,9 +213,6 @@ public class TelaLeiloes extends Screen {
                 pagina = 0;
                 consultar();
             }));
-            addRenderableWidget(new Botao(x + 6, base - 15, 80, 14, Produto.texto("aba.mercado"), false, b ->
-                    PacketDistributor.sendToServer(new AcaoPayload(UUID.randomUUID(), AcaoPayload.Tipo.ABRIR_MERCADO,
-                            AcaoPayload.SEM_ALVO, 0, 0, 0, "", br.riyu.pokemarket.network.Aba.MERCADO, Filtro.INICIAL))));
         }
         for (int i = 0; i < estado.linhas().size() && i < porPagina(); i++) {
             UUID id = estado.linhas().get(i).produto().id();
@@ -302,6 +299,13 @@ public class TelaLeiloes extends Screen {
     }
 
     private void montarCriacao() {
+        if (estado.variasLojas() && !revisando) {
+            addRenderableWidget(new Botao(x + w - 96, topo - 4, 90, 14, Produto.texto("botao.trocar_loja"), false, b -> {
+                escolhido = null;
+                remontar = true;
+                pedir(Tipo.TROCAR_LOJA, AcaoPayload.SEM_ALVO, 0, 0, 0, 0, 0, "");
+            }));
+        }
         if (estado.loja().isEmpty()) return;
         int cy = base - 58;
         if (revisando) {
@@ -511,7 +515,7 @@ public class TelaLeiloes extends Screen {
                     Produto.dinheiro(imediatoPedido)), x + 10, topo + 26, w - 20, Cores.BRANCO);
             return ItemStack.EMPTY;
         }
-        g.drawString(font, cortar(Produto.texto("leilao.da_loja", estado.loja()).getString(), w - 16), x + 8, topo, Cores.SUAVE);
+        g.drawString(font, cortar(Produto.texto("leilao.da_loja", estado.loja()).getString(), w - 110), x + 8, topo, Cores.SUAVE);
         if (estado.estoque().isEmpty()) vazio(g, "vazio.leilao_estoque");
         for (int i = 0; i < estado.estoque().size(); i++) {
             LinhaEstoque l = estado.estoque().get(i);
